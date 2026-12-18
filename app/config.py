@@ -225,6 +225,7 @@ SESSION_COOKIE_SECURE = _parse_bool_env("SESSION_COOKIE_SECURE", APP_ENV == "pro
 ENABLE_DEMO_SEED = False if APP_ENV == "production" else _parse_bool_env("ENABLE_DEMO_SEED", True)
 
 DOCUMENT_STORAGE_BACKEND = _resolve_document_storage_backend(APP_ENV)
+ALLOW_EPHEMERAL_LOCAL_STORAGE = _parse_bool_env("ALLOW_EPHEMERAL_LOCAL_STORAGE", False)
 R2_ACCOUNT_ID = os.environ.get("R2_ACCOUNT_ID", "").strip()
 R2_ENDPOINT_URL = _resolve_r2_endpoint(os.environ.get("R2_ENDPOINT_URL", ""), R2_ACCOUNT_ID)
 R2_ACCESS_KEY_ID = os.environ.get("R2_ACCESS_KEY_ID", "").strip()

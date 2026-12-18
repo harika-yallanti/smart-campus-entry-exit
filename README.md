@@ -115,11 +115,15 @@ $env:AVATAR_DIR   = Join-Path $iso "avatars"
 - Optionally set `DB_SSL_CA` (or `TIDB_SSL_CA`) to a valid PEM CA bundle path; when omitted, `certifi` or system CA stores (such as `/etc/ssl/certs/ca-certificates.crt`) are used. Missing or invalid CA files fail startup clearly.
 - MySQL/TiDB connections enable `pool_pre_ping=True`, `pool_recycle=280`, `pool_size=5`, and `max_overflow=5`.
 
-## Cloudflare R2 Private Document Storage
+## Private Document Storage (Cloudflare R2 & Ephemeral Local Option)
 
 - In development (`APP_ENV=development`), `DOCUMENT_STORAGE_BACKEND` defaults to `local`.
-- In production (`APP_ENV=production`), `DOCUMENT_STORAGE_BACKEND` defaults to `r2`, and `DOCUMENT_STORAGE_BACKEND=local` is rejected at startup before database initialization.
-- Required environment variables for R2:
+- In production (`APP_ENV=production`), `DOCUMENT_STORAGE_BACKEND` defaults to `r2`, and `DOCUMENT_STORAGE_BACKEND=local` is rejected at startup by default.
+- To run on Render Free without Cloudflare R2 (explicitly accepting temporary local storage), set **both**:
+  - `DOCUMENT_STORAGE_BACKEND=local`
+  - `ALLOW_EPHEMERAL_LOCAL_STORAGE=true`
+  - Supporting documents remain private under `UPLOAD_DIR` (`private_uploads/docs`), are never mounted under `/static`, keep the same UUID filenames and signature/size checks, and are still served only through the authenticated, department-authorized download endpoint (`GET /incharge/outpass/{outpass_id}/document`). Because Render Free disk is ephemeral, uploaded files may disappear after restarts, redeployments, spin-downs, or instance replacement (returning HTTP `404` when viewed afterward).
+- For persistent production document storage with R2, set `DOCUMENT_STORAGE_BACKEND=r2` (or leave it unset in production) and configure:
   - `R2_BUCKET_NAME` (keep bucket strictly private; disable public access and `r2.dev`)
   - `R2_ACCESS_KEY_ID`
   - `R2_SECRET_ACCESS_KEY`
@@ -154,7 +158,9 @@ Configure a Render Web Service with the repository root (`smart_campus_entry_exi
   - `APP_ENV=production`
   - `DATABASE_URL` (or `TIDB_HOST`, `TIDB_PORT`, `TIDB_USER`, `TIDB_PASSWORD`, `TIDB_DATABASE`, and optional `DB_SSL_CA`)
   - `BOOTSTRAP_ADMIN_USERNAME`, `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD`
-  - `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, and `R2_ACCOUNT_ID` or `R2_ENDPOINT_URL` (plus optional `R2_KEY_PREFIX`)
+  - **Document Storage (choose one):**
+    - Persistent R2: `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, and `R2_ACCOUNT_ID` or `R2_ENDPOINT_URL` (plus optional `R2_KEY_PREFIX`)
+    - Temporary local storage on Render Free (explicit opt-in): `DOCUMENT_STORAGE_BACKEND=local` and `ALLOW_EPHEMERAL_LOCAL_STORAGE=true`
   - `HOST=0.0.0.0` if launching via `python run.py` instead of the `uvicorn` command above
 - **Reserved Setting Note:** `SECRET_KEY` in `app/config.py` is currently unused (sessions use random database-backed tokens generated via `secrets.token_urlsafe`), so it is not required on Render.
 
@@ -175,8 +181,8 @@ node tests/test_offline_auth_security.js
 ## Important Deployment Limitations
 
 - **Render Free Tier Sleep:** Free web services spin down after about 15 minutes of inactivity, causing a 30-60 second cold start on the next request.
-- **Ephemeral Filesystem:** Render free instances do not preserve local disk across deploys, restarts, or spin-downs.
-- **Persistent Data Separation:** Persistent database records must live in TiDB Cloud (or another external DB), and persistent private supporting documents must live in Cloudflare R2. Local SQLite and local `UPLOAD_DIR` storage are for local development only.
+- **Ephemeral Filesystem:** Render free instances do not preserve local disk across deploys, restarts, spin-downs, or instance replacements.
+- **Persistent vs. Temporary Storage:** Persistent database records live in TiDB Cloud (or another external DB). For persistent private supporting documents, use Cloudflare R2; if you opt in to `DOCUMENT_STORAGE_BACKEND=local` with `ALLOW_EPHEMERAL_LOCAL_STORAGE=true` on Render Free, uploaded supporting documents are stored temporarily on the instance filesystem and may be lost after restarts or redeployments. Local SQLite is for local development only.
 
 ## Security Guidance
 

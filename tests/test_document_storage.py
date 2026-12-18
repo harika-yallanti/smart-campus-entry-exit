@@ -239,7 +239,8 @@ def test_production_startup_validation():
     def _run_lifespan(env_extra):
         env = os.environ.copy()
         for k in (
-            "APP_ENV", "DOCUMENT_STORAGE_BACKEND", "R2_ACCOUNT_ID", "R2_ENDPOINT_URL",
+            "APP_ENV", "DOCUMENT_STORAGE_BACKEND", "ALLOW_EPHEMERAL_LOCAL_STORAGE",
+            "R2_ACCOUNT_ID", "R2_ENDPOINT_URL",
             "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET_NAME", "R2_KEY_PREFIX",
             "BOOTSTRAP_ADMIN_USERNAME", "BOOTSTRAP_ADMIN_EMAIL", "BOOTSTRAP_ADMIN_PASSWORD",
             "DATABASE_URL", "UPLOAD_DIR", "QR_CODE_DIR", "AVATAR_DIR",
@@ -276,11 +277,42 @@ def test_production_startup_validation():
             "BOOTSTRAP_ADMIN_PASSWORD": "SecretBootPassword!9",
         }
 
-        # Production rejects explicit local storage before DDL
+        # Production rejects explicit local storage without ephemeral opt-in before DDL
         r_local = _run_lifespan({**common, "DOCUMENT_STORAGE_BACKEND": "local"})
         assert r_local.returncode != 0
         assert "DDL_CALLED: False" in r_local.stdout
         assert "R2 storage is required" in r_local.stdout
+
+        # Production rejects explicit local storage when opt-in is false
+        r_local_false = _run_lifespan({
+            **common,
+            "DOCUMENT_STORAGE_BACKEND": "local",
+            "ALLOW_EPHEMERAL_LOCAL_STORAGE": "false",
+        })
+        assert r_local_false.returncode != 0
+        assert "DDL_CALLED: False" in r_local_false.stdout
+        assert "R2 storage is required" in r_local_false.stdout
+
+        # Production still defaults to R2 when DOCUMENT_STORAGE_BACKEND is unset, even if opt-in is true
+        r_default_r2 = _run_lifespan({
+            **common,
+            "ALLOW_EPHEMERAL_LOCAL_STORAGE": "true",
+        })
+        assert r_default_r2.returncode != 0
+        assert "DDL_CALLED: False" in r_default_r2.stdout
+        assert "R2_BUCKET_NAME" in r_default_r2.stdout
+
+        # Production allows local storage only with explicit opt-in and creates private UPLOAD_DIR
+        ephemeral_docs = base / "ephemeral_docs"
+        r_ephemeral = _run_lifespan({
+            **common,
+            "DATABASE_URL": f"sqlite:///{(base / 't_ephem.db').as_posix()}",
+            "UPLOAD_DIR": str(ephemeral_docs),
+            "DOCUMENT_STORAGE_BACKEND": "local",
+            "ALLOW_EPHEMERAL_LOCAL_STORAGE": "true",
+        })
+        assert r_ephemeral.returncode == 0, r_ephemeral.stderr + r_ephemeral.stdout
+        assert ephemeral_docs.is_dir()
 
         # Missing R2 credentials fail before DDL without leaking secrets
         r_missing = _run_lifespan({**common, "R2_ACCESS_KEY_ID": "only-key", "R2_SECRET_ACCESS_KEY": "super-secret-value-xyz"})
@@ -450,8 +482,61 @@ def test_r2_upload_streaming_fallback_and_rollback():
             db.close()
 
 
+def test_production_ephemeral_local_preserves_private_access_and_validation():
+    with tempfile.TemporaryDirectory() as tmpdir:
+        upload_dir = Path(tmpdir) / "prod_ephemeral_docs"
+        upload_dir.mkdir(parents=True, exist_ok=True)
+        db, stu_u, inc1, inc2 = _make_memory_db()
+        req = _dummy_request()
+
+        try:
+            with patch.object(config, "APP_ENV", "production"), \
+                 patch.object(config, "DOCUMENT_STORAGE_BACKEND", "local"), \
+                 patch.object(config, "ALLOW_EPHEMERAL_LOCAL_STORAGE", True), \
+                 patch.object(config, "UPLOAD_DIR", upload_dir):
+                storage_service.validate_storage_config()
+
+                # Validation still rejects invalid files in opted-in production local mode
+                r_bad = asyncio.run(create_outpass(
+                    req, "Medical", "Bad sig", "2026-12-20", "11:00", "15:00", False,
+                    _make_upload("fake.pdf", b"not-a-pdf"), stu_u, db
+                ))
+                assert r_bad.status_code == 400
+                assert list(upload_dir.iterdir()) == []
+
+                pdf_bytes = b"%PDF-1.4 production ephemeral doc"
+                res = asyncio.run(create_outpass(
+                    req, "Medical", "Clinic visit", "2026-12-20", "11:00", "15:00", False,
+                    _make_upload("clinic.pdf", pdf_bytes), stu_u, db
+                ))
+                assert res.status_code == 200
+                op = db.query(OutPassRequest).first()
+                assert (upload_dir / op.supporting_doc_path).is_file()
+
+                # Unassigned faculty remains blocked
+                try:
+                    view_outpass_document(op.id, inc2, db)
+                    raise AssertionError("Expected 403")
+                except HTTPException as exc:
+                    assert exc.status_code == 403
+
+                # Assigned faculty downloads through authenticated FileResponse
+                dl = view_outpass_document(op.id, inc1, db)
+                assert isinstance(dl, FileResponse)
+                assert dl.headers["x-content-type-options"] == "nosniff"
+                assert "inline;" in dl.headers["content-disposition"]
+
+                # Private upload dir is never mounted publicly
+                mount_paths = {getattr(r, "path", None) for r in app_main.app.routes}
+                assert "/private_uploads" not in mount_paths
+                assert "/uploads" not in mount_paths
+        finally:
+            db.close()
+
+
 if __name__ == "__main__":
     test_local_development_upload_download_and_validation()
     test_production_startup_validation()
+    test_production_ephemeral_local_preserves_private_access_and_validation()
     test_r2_upload_streaming_fallback_and_rollback()
     print("ALL DOCUMENT STORAGE TESTS PASSED!")

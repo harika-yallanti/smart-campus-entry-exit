@@ -95,12 +95,17 @@ def _get_validated_r2_endpoint() -> str:
 def validate_storage_config() -> None:
     backend = _get_normalized_backend()
     app_env = (getattr(config, "APP_ENV", "development") or "").strip().lower()
+    allow_ephemeral_local = getattr(config, "ALLOW_EPHEMERAL_LOCAL_STORAGE", False) is True
 
     if backend not in ("local", "r2"):
         raise RuntimeError("Unsupported DOCUMENT_STORAGE_BACKEND configuration.")
 
     if app_env == "production" and backend != "r2":
-        raise RuntimeError("DOCUMENT_STORAGE_BACKEND=local is not permitted in production; R2 storage is required.")
+        if not (backend == "local" and allow_ephemeral_local):
+            raise RuntimeError(
+                "DOCUMENT_STORAGE_BACKEND=local is not permitted in production; R2 storage is required "
+                "(or set ALLOW_EPHEMERAL_LOCAL_STORAGE=true to opt in explicitly)."
+            )
 
     if backend == "local":
         return
