@@ -1,0 +1,729 @@
+{% extends "base.html" %}
+
+{% block title %}Student Portal — Digital ID & Movement Timeline{% endblock %}
+{% block page_title %}Student Identity & Out-Pass Management{% endblock %}
+
+{% block content %}
+<!-- Welcome & Action Bar -->
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Welcome back, {{ user.full_name }}</h1>
+    <p class="page-subtitle">Department of {{ profile.department.name }} • Roll No: {{ profile.roll_number }} • Class:
+      {{ profile.college_class.name if profile.college_class else 'Assigned' }}</p>
+  </div>
+  <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
+    <button class="btn btn-primary" onclick="openModal('modal-new-outpass')">
+      <span>✍️</span> <span>Apply for Out-Pass</span>
+    </button>
+    <button class="btn btn-danger" onclick="openModal('modal-emergency-outpass')">
+      <span>🚨</span> <span>Emergency Out-Pass</span>
+    </button>
+  </div>
+</div>
+
+<!-- 4 Summary Metric Cards -->
+<div class="grid-4">
+  <!-- Campus Status Card -->
+  <div class="card stat-card">
+    <div class="stat-icon {% if profile.current_campus_status.value == 'INSIDE' %}green{% else %}slate{% endif %}">
+      {% if profile.current_campus_status.value == 'INSIDE' %}🏫{% else %}🚪{% endif %}
+    </div>
+    <div>
+      <div class="stat-number" style="font-size: 1.25rem;">
+        {% if profile.current_campus_status.value == 'INSIDE' %}
+        <span style="color: var(--status-inside-text);">INSIDE CAMPUS</span>
+        {% else %}
+        <span style="color: var(--status-outside-text);">OUTSIDE CAMPUS</span>
+        {% endif %}
+      </div>
+      <div class="stat-label">Current Location Status</div>
+    </div>
+  </div>
+
+  <!-- Active Pass Card -->
+  <div class="card stat-card">
+    <div class="stat-icon {% if active_auth %}green{% elif pending_passes %}amber{% else %}blue{% endif %}">
+      {% if active_auth %}✓{% elif pending_passes %}⏳{% else %}📝{% endif %}
+    </div>
+    <div>
+      <div class="stat-number" style="font-size: 1.25rem;">
+        {% if active_auth %}
+        <span style="color: var(--status-approved-text);">Approved (Active)</span>
+        {% elif pending_passes %}
+        <span style="color: var(--status-pending-text);">In Review</span>
+        {% else %}
+        <span>No Active Pass</span>
+        {% endif %}
+      </div>
+      <div class="stat-label">Out-Pass Status</div>
+    </div>
+  </div>
+
+  <!-- Movements Today -->
+  <div class="card stat-card">
+    <div class="stat-icon blue">🚶</div>
+    <div>
+      <div class="stat-number">{{ movements | length }}</div>
+      <div class="stat-label">Recorded Movements</div>
+    </div>
+  </div>
+
+  <!-- Notifications Card -->
+  <div class="card stat-card">
+    <div class="stat-icon amber">🔔</div>
+    <div>
+      <div class="stat-number">{{ notifications | length }}</div>
+      <div class="stat-label">System Notifications</div>
+    </div>
+  </div>
+</div>
+
+<!-- Active Approved Pass Banner (If present) -->
+{% if active_auth %}
+<div class="card"
+  style="background: linear-gradient(135deg, #065f46, #047857); color: #ffffff; margin-bottom: 1.5rem; border: none; box-shadow: var(--shadow-md);">
+  <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
+    <div>
+      <span class="badge" style="background: #ffffff; color: #065f46; margin-bottom: 0.5rem;">● OUT-PASS APPROVED &
+        SANCTIONED</span>
+      <h3 style="font-size: 1.2rem; font-weight: 700; color: #ffffff; margin-bottom: 0.25rem;">Authorization Token:
+        <code>{{ active_auth.auth_code }}</code>
+      </h3>
+      <p style="font-size: 0.85rem; color: #d1fae5;">
+        Reason: <strong>{{ active_auth.outpass.reason_category }}</strong> • Valid From: {{ active_auth |
+        format_auth_datetime('valid_from') }} until: {{ active_auth | format_auth_datetime('valid_until') }}
+      </p>
+    </div>
+    <div
+      style="background: #ffffff; padding: 1rem; border-radius: 12px; text-align: center; border: 2px solid #d1fae5; min-width: 170px;">
+      <div
+        style="font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.5px; color: #065f46; font-weight: 700; margin-bottom: 0.6rem;">
+        Out-Pass QR Code
+      </div>
+
+      {% if auth_qr_b64 %}
+      <img src="{{ auth_qr_b64 }}" alt="Out-Pass Authorization QR Code"
+        style="width: 150px; height: 150px; display: block; margin: 0 auto; image-rendering: pixelated;">
+      <div style="font-size: 0.7rem; color: #065f46; margin-top: 0.5rem;">
+        Show this QR at the campus gate
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<!-- Out-Pass Tracking Timeline (For latest pass) -->
+{% if latest_pass %}
+<div class="tracking-timeline-card">
+  <div class="timeline-header">
+    <div>
+      <h3 class="card-title"><span>📍</span> <span>Live Out-Pass Tracking Timeline</span></h3>
+      <p style="font-size: 0.78rem; color: var(--text-muted); margin-top: 0.2rem;">
+        Tracking Request: <strong>{{ latest_pass.request_number }}</strong> ({{ latest_pass.reason_category }}) • Date:
+        {{ latest_pass.exit_date }}
+      </p>
+    </div>
+    <div>
+      {% if latest_pass.status.value == 'APPROVED' %}
+      <span class="badge badge-approved">Approved</span>
+      {% elif latest_pass.status.value == 'RECOMMENDED' %}
+      <span class="badge badge-recommended">Recommended</span>
+      {% elif latest_pass.status.value == 'PENDING' %}
+      <span class="badge badge-pending">In-Charge Review</span>
+      {% elif latest_pass.status.value == 'USED' %}
+      <span class="badge badge-used">Completed (Used)</span>
+      {% elif latest_pass.status.value == 'REJECTED' %}
+      <span class="badge badge-rejected">Rejected</span>
+      {% else %}
+      <span class="badge badge-used">{{ latest_pass.status.value }}</span>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="timeline-steps">
+    <!-- Step 1: Application Submitted -->
+    <div class="timeline-step completed">
+      <div class="step-node">✓</div>
+      <div class="step-label">Submitted</div>
+      <div class="step-desc">{{ latest_pass.created_at | format_datetime("%d-%b %I:%M %p") }}</div>
+    </div>
+
+    <!-- Step 2: In-Charge Recommendation -->
+    <div class="timeline-step
+        {% if latest_pass.status.value in ['RECOMMENDED', 'APPROVED', 'USED'] %}completed
+        {% elif latest_pass.status.value == 'PENDING' %}active
+        {% elif latest_pass.status.value == 'REJECTED' and not latest_pass.incharge_acted_at %}rejected
+        {% elif latest_pass.incharge_recommendation == 'REJECTED' %}rejected
+        {% else %}pending{% endif %}">
+      <div class="step-node">
+        {% if latest_pass.status.value in ['RECOMMENDED', 'APPROVED', 'USED'] %}✓
+        {% elif latest_pass.incharge_recommendation == 'REJECTED' %}✕
+        {% else %}2{% endif %}
+      </div>
+      <div class="step-label">In-Charge Review</div>
+      <div class="step-desc">
+        {% if latest_pass.incharge_acted_at %}
+        {{ latest_pass.incharge_acted_at | format_datetime("%d-%b %I:%M %p") }}
+        {% else %}
+        Pending Recommendation
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Step 3: HOD Sanction -->
+    <div class="timeline-step
+        {% if latest_pass.status.value in ['APPROVED', 'USED'] %}completed
+        {% elif latest_pass.status.value == 'RECOMMENDED' %}active
+        {% elif latest_pass.status.value == 'REJECTED' and latest_pass.hod_decision == 'REJECTED' %}rejected
+        {% else %}pending{% endif %}">
+      <div class="step-node">
+        {% if latest_pass.status.value in ['APPROVED', 'USED'] %}✓
+        {% elif latest_pass.status.value == 'REJECTED' and latest_pass.hod_decision == 'REJECTED' %}✕
+        {% else %}3{% endif %}
+      </div>
+      <div class="step-label">HOD Sanction</div>
+      <div class="step-desc">
+        {% if latest_pass.hod_acted_at %}
+        {{ latest_pass.hod_acted_at | format_datetime("%d-%b %I:%M %p") }}
+        {% elif latest_pass.status.value == 'RECOMMENDED' %}
+        Awaiting HOD Decision
+        {% else %}
+        Pending
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Step 4: Gate Verification -->
+    <div class="timeline-step
+        {% if latest_pass.status.value == 'USED' %}completed
+        {% elif latest_pass.status.value == 'APPROVED' %}active
+        {% else %}pending{% endif %}">
+      <div class="step-node">
+        {% if latest_pass.status.value == 'USED' %}✓{% else %}4{% endif %}
+      </div>
+      <div class="step-label">Gate Verification</div>
+      <div class="step-desc">
+        {% if latest_pass.status.value == 'USED' %}
+        Exit Verified at Gate
+        {% elif latest_pass.status.value == 'APPROVED' %}
+        Ready to Scan at Gate
+        {% else %}
+        Pending Prior Steps
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<div class="grid-sidebar-layout">
+
+  <!-- Left Column: Digital Student ID Card -->
+  <div>
+    <div class="id-card">
+      <div class="id-card-header">
+        <div class="id-card-college">{{ college_name }}</div>
+        <div class="id-card-title">DIGITAL STUDENT IDENTITY</div>
+      </div>
+
+      <div class="id-card-body">
+        <div class="id-photo-container">
+          <img src="{{ profile.photo_url or '/static/uploads/avatars/' + profile.roll_number + '.png' }}"
+            alt="{{ user.full_name }}" class="id-photo" onerror="this.src='/static/uploads/avatars/default.png';">
+        </div>
+        <div class="id-info">
+          <div class="id-student-name">{{ user.full_name }}</div>
+          <div class="id-roll-number">{{ profile.roll_number }}</div>
+          <div class="id-dept">{{ profile.department.code }} • {{ profile.year_of_study }}</div>
+          <div style="font-size: 0.72rem; color: #94a3b8;">Class: {{ profile.college_class.name if profile.college_class
+            else 'N/A' }}</div>
+          <div style="margin-top: 0.4rem;">
+            {% if profile.current_campus_status.value == "INSIDE" %}
+            <span class="badge badge-inside" style="font-size: 0.65rem;">● INSIDE CAMPUS</span>
+            {% else %}
+            <span class="badge badge-outside" style="font-size: 0.65rem;">● OUTSIDE CAMPUS</span>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+
+      <!-- Dynamic QR Code Section -->
+      <div class="id-qr-section">
+        <img src="{{ qr_b64 }}" alt="Student QR Code" class="id-qr-img">
+        <div class="id-qr-label">Scan at Gate for Automated Verification</div>
+        <div style="font-size: 0.65rem; color: #64748b; font-family: monospace; margin-top: 0.2rem;">{{ profile.qr_token
+          }}</div>
+      </div>
+    </div>
+
+    <!-- Student Profile Details Box -->
+    <div class="card" style="margin-top: 1.25rem;">
+      <div class="card-header">
+        <h3 class="card-title"><span>👤</span> <span>Profile Info</span></h3>
+      </div>
+      <div style="font-size: 0.85rem;">
+        <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem;">
+          <span style="color: var(--text-muted);">Current Status:</span>
+          <strong>{{ profile.current_campus_status.value }}</strong>
+        </div>
+        <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem;">
+          <span style="color: var(--text-muted);">Hostelite:</span>
+          <span>{{ 'Yes (Campus Hostel)' if profile.is_hostelite else 'Day Scholar' }}</span>
+        </div>
+        <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem;">
+          <span style="color: var(--text-muted);">Parent / Guardian:</span>
+          <span>{{ profile.parent_name }}</span>
+        </div>
+        <div style="display: flex; justify-content: space-between;">
+          <span style="color: var(--text-muted);">Parent Phone:</span>
+          <span>{{ profile.parent_phone }}</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right Column: Out-Pass Management & Movement Logs -->
+  <div>
+    <!-- Pending Out-Pass Requests Table -->
+    <div class="card" style="margin-bottom: 1.5rem;">
+      <div class="card-header">
+        <h3 class="card-title"><span>⏳</span> <span>Pending Out-Pass Applications</span></h3>
+        <span class="badge badge-pending">{{ pending_passes | length }} Active</span>
+      </div>
+
+      {% if pending_passes %}
+      <div class="table-wrapper">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Request No</th>
+              <th>Type</th>
+              <th>Reason Category</th>
+              <th>Exit Date & Time</th>
+              <th>Status</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for p in pending_passes %}
+            <tr>
+              <td><strong>{{ p.request_number }}</strong></td>
+              <td>
+                {% if p.request_type == 'EMERGENCY' %}
+                <span class="badge badge-emergency">EMERGENCY</span>
+                {% else %}
+                <span style="font-size: 0.78rem; color: var(--text-muted);">Normal</span>
+                {% endif %}
+              </td>
+              <td>
+                <strong>{{ p.reason_category }}</strong>
+                <div style="font-size: 0.78rem; color: var(--text-muted);">{{ p.reason_details[:45] }}{% if
+                  p.reason_details | length > 45 %}...{% endif %}</div>
+              </td>
+              <td>{{ p.exit_date }} at {{ p.exit_time }}</td>
+              <td>
+                {% if p.status.value == 'RECOMMENDED' %}
+                <span class="badge badge-recommended">Recommended by In-Charge</span>
+                {% else %}
+                <span class="badge badge-pending">Under In-Charge Review</span>
+                {% endif %}
+              </td>
+              <td>
+                <button class="btn btn-secondary btn-sm" onclick="cancelOutpass(this.dataset.outpassId)"
+                  data-outpass-id="{{ p.id }}">
+                  Cancel
+                </button>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="empty-state">
+        <div class="empty-state-icon">📝</div>
+        <p>No pending out-pass applications. Click "Apply for Out-Pass" to request leave.</p>
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- Movement Records Log Table -->
+    <div class="card" style="margin-bottom: 1.5rem;">
+      <div class="card-header">
+        <h3 class="card-title"><span>🚶</span> <span>Gate Entry & Exit Records</span></h3>
+        <span style="font-size: 0.78rem; color: var(--text-muted);">Recent Gate Checkpoints</span>
+      </div>
+
+      {% if movements %}
+      <div class="table-wrapper">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Movement</th>
+              <th>Date & Time</th>
+              <th>Gate Checkpoint</th>
+              <th>Mode</th>
+              <th>Pass Reference</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for m in movements %}
+            <tr>
+              <td>
+                {% if m.movement_type.value == 'ENTRY' or m.movement_type.value == 'RE_ENTRY' %}
+                <span class="badge badge-inside">⬇ {{ m.movement_type.value }}</span>
+                {% else %}
+                <span class="badge badge-outside">⬆ EXIT</span>
+                {% endif %}
+              </td>
+              <td>{{ m.timestamp | format_datetime }}</td>
+              <td>{{ m.gate_name }}</td>
+              <td>
+                <span style="font-size: 0.75rem; color: var(--text-muted);">{{ m.record_source.value }}</span>
+              </td>
+              <td>
+                {% if m.is_emergency %}
+                <span class="badge badge-emergency">Emergency Exit</span>
+                {% elif m.related_outpass_id %}
+                <span>Pass #{{ m.related_outpass_id }}</span>
+                {% else %}
+                <span style="color: var(--text-muted);">Normal Gate Scan</span>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="empty-state">
+        <div class="empty-state-icon">🚪</div>
+        <p>No gate movement records recorded yet today.</p>
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- Out-Pass History Table -->
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title"><span>📜</span> <span>Out-Pass Application History</span></h3>
+      </div>
+
+      {% if history_passes %}
+      <div class="table-wrapper">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Request No</th>
+              <th>Category</th>
+              <th>Date</th>
+              <th>HOD Sanction Remarks</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for h in history_passes %}
+            <tr>
+              <td><strong>{{ h.request_number }}</strong></td>
+              <td>{{ h.reason_category }}</td>
+              <td>{{ h.exit_date }}</td>
+              <td style="font-size: 0.8rem; color: var(--text-secondary);">{{ h.hod_remarks or 'None' }}</td>
+              <td>
+                {% if h.status.value == 'APPROVED' %}
+                <span class="badge badge-approved">Approved</span>
+                {% elif h.status.value == 'USED' %}
+                <span class="badge badge-used">Used</span>
+                {% elif h.status.value == 'REJECTED' %}
+                <span class="badge badge-rejected">Rejected</span>
+                {% else %}
+                <span class="badge badge-used">{{ h.status.value }}</span>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="empty-state">
+        <p>No previous out-pass records on file.</p>
+      </div>
+      {% endif %}
+    </div>
+
+  </div>
+
+</div>
+
+<!-- Modal: Apply for Out-Pass (Structured Sections) -->
+<div class="modal-overlay" id="modal-new-outpass">
+  <div class="modal-container" style="max-width: 600px;">
+    <div class="modal-header">
+      <h3 class="modal-title">Apply for Campus Out-Pass</h3>
+      <button class="modal-close" onclick="closeModal('modal-new-outpass')">✕</button>
+    </div>
+
+    <form id="form-new-outpass" onsubmit="submitOutPass(event)">
+
+      <!-- Section 1: Schedule & Timings -->
+      <div class="form-section">
+        <div class="form-section-title">
+          <span>📅</span> <span>1. Leave Schedule & Expected Return</span>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Exit Date</label>
+            <input type="date" name="exit_date" id="input-exit-date" class="form-control" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Exit Time</label>
+            <input type="time" name="exit_time" id="input-exit-time" class="form-control" required onchange="updateOutPassTimePreview()" oninput="updateOutPassTimePreview()">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Expected Return Time</label>
+            <input type="time" name="expected_return_time" id="input-expected-return-time" class="form-control" onchange="updateOutPassTimePreview()" oninput="updateOutPassTimePreview()">
+          </div>
+        </div>
+        <div id="outpass-time-preview" style="font-size: 0.78rem; margin-top: 0.4rem; color: var(--text-muted); display: none;"></div>
+      </div>
+
+      <!-- Section 2: Reason & Explanation -->
+      <div class="form-section">
+        <div class="form-section-title">
+          <span>📝</span> <span>2. Purpose & Justification</span>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Reason Category</label>
+          <select name="reason_category" class="form-control" required>
+            <option value="Medical Appointment">Medical Appointment / Hospital Visit</option>
+            <option value="Family Emergency">Family Emergency</option>
+            <option value="Academic / Project Work">Academic / Project Work / Competition</option>
+            <option value="Personal Emergency">Personal Emergency</option>
+            <option value="Other Permitted Reason">Other Permitted Reason</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Detailed Explanation</label>
+          <textarea name="reason_details" class="form-control"
+            placeholder="Provide complete details explaining the leave requirement..." required rows="3"></textarea>
+        </div>
+      </div>
+
+      <!-- Section 3: Supporting Documents & Policy -->
+      <div class="form-section">
+        <div class="form-section-title">
+          <span>📎</span> <span>3. Documentation & Verification</span>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Supporting Document (PDF, PNG, JPG - e.g. Doctor slip, parent letter)</label>
+          <input type="file" name="document" class="form-control" accept=".pdf,.png,.jpg,.jpeg">
+        </div>
+
+        <div class="form-group" style="margin-bottom: 0;">
+          <label
+            style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.82rem; cursor: pointer; color: var(--text-main);">
+            <input type="checkbox" name="parent_contact_required" value="true">
+            <span>Parent/Guardian verification phone call required as per institutional policy</span>
+          </label>
+        </div>
+      </div>
+
+      <div style="display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.5rem;">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-new-outpass')">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="btn-submit-outpass">Submit Application</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal: Emergency Out-Pass Request -->
+<div class="modal-overlay" id="modal-emergency-outpass">
+  <div class="modal-container" style="border-top: 4px solid #ef4444; max-width: 540px;">
+    <div class="modal-header">
+      <h3 class="modal-title" style="color: #ef4444;">🚨 Emergency Out-Pass Request</h3>
+      <button class="modal-close" onclick="closeModal('modal-emergency-outpass')">✕</button>
+    </div>
+
+    <div
+      style="background-color: var(--status-emergency-bg); color: var(--status-emergency-text); border: 1px solid var(--status-emergency-border); border-radius: 8px; padding: 0.85rem; font-size: 0.82rem; margin-bottom: 1.25rem;">
+      <strong>Notice:</strong> This emergency request will trigger an immediate high-priority alert on your In-charge
+      and HOD dashboards. Use this only for acute illness, injury, or severe personal emergencies.
+    </div>
+
+    <form id="form-emergency-outpass" onsubmit="submitEmergencyOutPass(event)">
+      <div class="form-group">
+        <label class="form-label">Nature of Acute Emergency</label>
+        <textarea name="reason_details" class="form-control"
+          placeholder="Describe the acute medical or personal emergency requiring immediate departure..." required
+          rows="4"></textarea>
+      </div>
+
+      <div style="display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.5rem;">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-emergency-outpass')">Cancel</button>
+        <button type="submit" class="btn btn-danger" id="btn-submit-emergency">Submit Emergency Alert</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  function parseTimeMinutes24(timeVal) {
+    if (!timeVal || typeof timeVal !== "string" || !timeVal.includes(":")) return null;
+    const parts = timeVal.trim().split(":");
+    const hours = Number(parts[0]);
+    const minutes = Number(parts[1]);
+    if (!Number.isInteger(hours) || !Number.isInteger(minutes) || hours < 0 || hours > 23 || minutes < 0 || minutes > 59) {
+      return null;
+    }
+    return hours * 60 + minutes;
+  }
+
+  function formatTime12h(totalMinutes) {
+    const h24 = Math.floor(totalMinutes / 60);
+    const m = totalMinutes % 60;
+    const period = h24 >= 12 ? "PM" : "AM";
+    const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+    return `${String(h12).padStart(2, "0")}:${String(m).padStart(2, "0")} ${period}`;
+  }
+
+  function updateOutPassTimePreview() {
+    const preview = document.getElementById("outpass-time-preview");
+    const exitInput = document.getElementById("input-exit-time");
+    const returnInput = document.getElementById("input-expected-return-time");
+    if (!preview || !exitInput || !returnInput) return;
+
+    const exitMins = parseTimeMinutes24(exitInput.value);
+    const returnMins = parseTimeMinutes24(returnInput.value);
+    if (exitMins === null) {
+      preview.style.display = "none";
+      preview.textContent = "";
+      return;
+    }
+
+    preview.style.display = "block";
+    const exitLabel = formatTime12h(exitMins);
+    if (returnMins === null) {
+      preview.style.color = "var(--text-muted)";
+      preview.textContent = `Selected IST Exit: ${exitLabel} (No return time set; valid 4 hours from authorization start)`;
+      return;
+    }
+
+    const returnLabel = formatTime12h(returnMins);
+    if (returnMins <= exitMins) {
+      preview.style.color = "#dc2626";
+      preview.textContent = `Invalid IST Window: Exit ${exitLabel} -> Return ${returnLabel}. Expected return must be later (check AM/PM).`;
+    } else {
+      preview.style.color = "#059669";
+      preview.textContent = `Selected IST Window: ${exitLabel} -> ${returnLabel}`;
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    const dateInput = document.getElementById("input-exit-date");
+    if (dateInput) {
+      try {
+        dateInput.value = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+      } catch (e) {
+        dateInput.value = new Date().toISOString().split("T")[0];
+      }
+    }
+  });
+
+  async function submitOutPass(e) {
+    e.preventDefault();
+    const form = document.getElementById("form-new-outpass");
+    const btn = document.getElementById("btn-submit-outpass");
+    const exitInput = document.getElementById("input-exit-time");
+    const returnInput = document.getElementById("input-expected-return-time");
+
+    const exitMins = parseTimeMinutes24(exitInput ? exitInput.value : "");
+    const returnMins = parseTimeMinutes24(returnInput ? returnInput.value : "");
+    if (exitMins !== null && returnMins !== null && returnMins <= exitMins) {
+      updateOutPassTimePreview();
+      showToast(
+        `Expected return time (${formatTime12h(returnMins)}) must be later than exit time (${formatTime12h(exitMins)}). Please verify AM/PM.`,
+        "error"
+      );
+      return;
+    }
+
+    btn.disabled = true;
+    btn.innerText = "Submitting Application...";
+
+    const formData = new FormData(form);
+    try {
+      const res = await fetch("/student/api/outpass", {
+        method: "POST",
+        body: formData
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        showToast(data.message, "success");
+        closeModal("modal-new-outpass");
+        setTimeout(() => window.location.reload(), 1200);
+      } else {
+        showToast(data.message || "Submission failed.", "error");
+        btn.disabled = false;
+        btn.innerText = "Submit Application";
+      }
+    } catch (err) {
+      console.error(err);
+      showToast("Network error submitting application.", "error");
+      btn.disabled = false;
+      btn.innerText = "Submit Application";
+    }
+  }
+
+  async function submitEmergencyOutPass(e) {
+    e.preventDefault();
+    const form = document.getElementById("form-emergency-outpass");
+    const btn = document.getElementById("btn-submit-emergency");
+    btn.disabled = true;
+    btn.innerText = "Broadcasting Emergency...";
+
+    const formData = new FormData(form);
+    try {
+      const res = await fetch("/student/api/emergency-outpass", {
+        method: "POST",
+        body: formData
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        showToast(data.message, "success");
+        closeModal("modal-emergency-outpass");
+        setTimeout(() => window.location.reload(), 1200);
+      } else {
+        showToast(data.message || "Emergency submission failed.", "error");
+        btn.disabled = false;
+        btn.innerText = "Submit Emergency Alert";
+      }
+    } catch (err) {
+      console.error(err);
+      showToast("Network error submitting emergency request.", "error");
+      btn.disabled = false;
+      btn.innerText = "Submit Emergency Alert";
+    }
+  }
+
+  async function cancelOutpass(outpassId) {
+    if (!confirm("Are you sure you want to cancel this out-pass request?")) return;
+    try {
+      const res = await fetch(`/student/api/cancel-outpass/${outpassId}`, { method: "POST" });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        showToast("Request cancelled successfully.", "info");
+        setTimeout(() => window.location.reload(), 1000);
+      } else {
+        showToast(data.message || "Failed to cancel request.", "error");
+      }
+    } catch (err) {
+      console.error(err);
+      showToast("Network error cancelling pass.", "error");
+    }
+  }
+</script>
+{% endblock %}

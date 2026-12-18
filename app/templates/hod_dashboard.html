@@ -1,0 +1,336 @@
+{% extends "base.html" %}
+
+{% block title %}HOD Portal — Out-Pass Sanction & Department Oversight{% endblock %}
+{% block page_title %}Head of Department Sanction Console{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+      <h1 class="page-title">HOD Sanction Authority Dashboard</h1>
+      {% if is_backup %}
+        <span class="badge" style="background-color: var(--status-recommended-bg); color: var(--status-recommended-text); border: 1px solid var(--status-recommended-border);">
+          🛡️ Acting as Authorized Alternate HOD
+        </span>
+      {% else %}
+        <span class="badge badge-approved">Primary Department HOD</span>
+      {% endif %}
+    </div>
+    <p class="page-subtitle">Welcome, {{ user.full_name }} • Final Out-Pass Sanction Authority & Movement Oversight</p>
+  </div>
+  <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+    <a href="/reports/movements/csv" class="btn btn-secondary">
+      <span>📥</span> <span>Export Movements CSV</span>
+    </a>
+    <a href="/reports/outpasses/csv" class="btn btn-secondary">
+      <span>📥</span> <span>Export Out-Passes CSV</span>
+    </a>
+  </div>
+</div>
+
+<!-- 4 Summary Stat Cards -->
+<div class="grid-4">
+  <div class="card stat-card">
+    <div class="stat-icon red">🚨</div>
+    <div>
+      <div class="stat-number">{{ emergency_requests | length }}</div>
+      <div class="stat-label">Emergency Requests</div>
+    </div>
+  </div>
+
+  <div class="card stat-card">
+    <div class="stat-icon amber">⚖️</div>
+    <div>
+      <div class="stat-number">{{ pending_sanction | length }}</div>
+      <div class="stat-label">Awaiting Final Sanction</div>
+    </div>
+  </div>
+
+  <div class="card stat-card">
+    <div class="stat-icon green">✓</div>
+    <div>
+      <div class="stat-number">{{ approved_history | length }}</div>
+      <div class="stat-label">Sanctioned Out-Passes</div>
+    </div>
+  </div>
+
+  <div class="card stat-card">
+    <div class="stat-icon blue">🏫</div>
+    <div>
+      <div class="stat-number">{{ total_inside }}</div>
+      <div class="stat-label">Dept Students Inside</div>
+    </div>
+  </div>
+</div>
+
+<!-- Emergency Out-Pass Fast-Track Section -->
+{% if emergency_requests %}
+<div class="card" style="border: 2px solid #ef4444; margin-bottom: 1.5rem; background-color: var(--status-emergency-bg);">
+  <div class="card-header" style="border-bottom-color: var(--status-emergency-border);">
+    <h3 class="card-title" style="color: var(--status-emergency-text);">
+      <span>🚨</span> <span>FAST-TRACK EMERGENCY LEAVE REQUESTS (Immediate HOD Sanction Required)</span>
+    </h3>
+    <span class="badge badge-emergency">Urgent Sanction</span>
+  </div>
+
+  <div class="table-wrapper">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Request No</th>
+          <th>Student Details</th>
+          <th>Class</th>
+          <th>Emergency Details</th>
+          <th>In-Charge Note</th>
+          <th>Fast-Track Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for e in emergency_requests %}
+        <tr>
+          <td><strong>{{ e.request_number }}</strong></td>
+          <td>
+            <strong>{{ e.student.user.full_name }}</strong><br>
+            <span style="font-family: monospace; font-size: 0.78rem; color: var(--primary);">{{ e.student.roll_number }}</span>
+          </td>
+          <td>{{ e.student.department.code }} - {{ e.student.year_of_study }}</td>
+          <td><span style="color: var(--status-emergency-text); font-weight: 700;">{{ e.reason_details }}</span></td>
+          <td>{{ e.incharge_remarks or 'Emergency Direct Submission' }}</td>
+          <td>
+            <div style="display: flex; gap: 0.35rem;">
+              <button class="btn btn-success btn-sm" onclick="openHODDecisionModal({{ e.id }}, '{{ e.request_number }}', '{{ e.student.user.full_name }}', 'APPROVED')">
+                Sanction Pass
+              </button>
+              <button class="btn btn-danger btn-sm" onclick="openHODDecisionModal({{ e.id }}, '{{ e.request_number }}', '{{ e.student.user.full_name }}', 'REJECTED')">
+                Decline
+              </button>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+<!-- Pending Final Sanctions Table -->
+<div class="card" style="margin-bottom: 1.5rem;">
+  <div class="card-header">
+    <h3 class="card-title"><span>⚖️</span> <span>Out-Pass Applications Awaiting Final HOD Sanction</span></h3>
+    <span class="badge badge-pending">{{ pending_sanction | length }} Recommended by In-Charge</span>
+  </div>
+
+  {% if pending_sanction %}
+    <div class="table-wrapper">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Request No</th>
+            <th>Student Name & Roll</th>
+            <th>Leave Purpose</th>
+            <th>Exit Window</th>
+            <th>Parent Call Verification</th>
+            <th>In-Charge Recommendation</th>
+            <th>Official Decision</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in pending_sanction %}
+          <tr>
+            <td><strong>{{ p.request_number }}</strong></td>
+            <td>
+              <strong>{{ p.student.user.full_name }}</strong><br>
+              <span style="font-family: monospace; font-size: 0.78rem; color: var(--primary);">{{ p.student.roll_number }}</span>
+            </td>
+            <td>
+              <strong>{{ p.reason_category }}</strong>
+              <div style="font-size: 0.8rem; color: var(--text-secondary); max-width: 250px;">{{ p.reason_details }}</div>
+            </td>
+            <td>
+              <div>{{ p.exit_date }} at {{ p.exit_time }}</div>
+              <div style="font-size: 0.75rem; color: var(--text-muted);">Return: {{ p.expected_return_time or 'N/A' }}</div>
+            </td>
+            <td>
+              {% if p.parent_contacted %}
+                <span class="badge badge-approved" title="{{ p.parent_verification_notes }}">✓ {{ p.parent_verification_outcome }}</span>
+              {% else %}
+                <span style="font-size: 0.75rem; color: var(--text-muted);">Not Required / Pending</span>
+              {% endif %}
+            </td>
+            <td>
+              <div style="font-size: 0.82rem; font-weight: 600; color: #059669;">Recommended by In-Charge</div>
+              <div style="font-size: 0.75rem; color: var(--text-secondary); font-style: italic;">"{{ p.incharge_remarks or 'Recommended for sanction.' }}"</div>
+            </td>
+            <td>
+              <div style="display: flex; gap: 0.35rem;">
+                <button class="btn btn-success btn-sm" onclick="openHODDecisionModal({{ p.id }}, '{{ p.request_number }}', '{{ p.student.user.full_name }}', 'APPROVED')">
+                  ✓ Sanction
+                </button>
+                <button class="btn btn-danger btn-sm" onclick="openHODDecisionModal({{ p.id }}, '{{ p.request_number }}', '{{ p.student.user.full_name }}', 'REJECTED')">
+                  ✕ Reject
+                </button>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-state">
+      <div class="empty-state-icon">✅</div>
+      <p>No out-pass requests pending final HOD sanction.</p>
+    </div>
+  {% endif %}
+</div>
+
+<!-- Department Live Movement Monitor -->
+<div class="card" style="margin-bottom: 1.5rem;">
+  <div class="card-header">
+    <h3 class="card-title"><span>🚶</span> <span>Department Student Movement Monitor</span></h3>
+    <span style="font-size: 0.78rem; color: var(--text-muted);">Real-Time Gate Logs</span>
+  </div>
+
+  {% if movements %}
+    <div class="table-wrapper">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Student</th>
+            <th>Movement</th>
+            <th>Timestamp</th>
+            <th>Gate Checkpoint</th>
+            <th>Pass / Emergency Reason</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for m in movements %}
+          <tr>
+            <td>
+              <strong>{{ m.student.user.full_name }}</strong> ({{ m.student.roll_number }})
+            </td>
+            <td>
+              {% if m.movement_type.value == 'ENTRY' or m.movement_type.value == 'RE_ENTRY' %}
+                <span class="badge badge-inside">⬇ {{ m.movement_type.value }}</span>
+              {% else %}
+                <span class="badge badge-outside">⬆ EXIT</span>
+              {% endif %}
+            </td>
+            <td>{{ m.timestamp | format_datetime }}</td>
+            <td>{{ m.gate_name }}</td>
+            <td>
+              {% if m.is_emergency %}
+                <span class="badge badge-emergency">Emergency Exit: {{ m.emergency_reason or 'Urgent' }}</span>
+              {% elif m.related_outpass_id %}
+                <span>Pass #{{ m.related_outpass_id }}</span>
+              {% else %}
+                <span style="color: var(--text-muted);">Normal Gate Scan</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-state">
+      <p>No gate movement records recorded for department students today.</p>
+    </div>
+  {% endif %}
+</div>
+
+<!-- Modal: HOD Sanction / Rejection Modal -->
+<div class="modal-overlay" id="modal-hod-decision">
+  <div class="modal-container">
+    <div class="modal-header">
+      <h3 class="modal-title" id="hod-decision-title">Out-Pass Final Sanction</h3>
+      <button class="modal-close" onclick="closeModal('modal-hod-decision')">✕</button>
+    </div>
+
+    <form id="form-hod-decision" onsubmit="submitHODDecision(event)">
+      <input type="hidden" name="outpass_id" id="hod-outpass-id">
+      <input type="hidden" name="decision" id="hod-decision-type">
+      <input type="hidden" name="is_backup_action" value="{{ 'true' if is_backup else 'false' }}">
+
+      <div style="background-color: var(--bg-subtle); border: 1px solid var(--border-main); padding: 0.85rem 1rem; border-radius: 8px; margin-bottom: 1.25rem; font-size: 0.85rem;">
+        <div><strong>Request:</strong> <span id="hod-req-number"></span></div>
+        <div><strong>Student:</strong> <span id="hod-student-name"></span></div>
+        {% if is_backup %}
+          <div style="color: var(--primary); font-weight: 700; margin-top: 0.35rem;">
+            ℹ️ Action logged under Alternate / Backup HOD authority.
+          </div>
+        {% endif %}
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Official Sanction Remarks / Conditions</label>
+        <textarea name="remarks" class="form-control" placeholder="Specify instructions, verification condition, or medical prescription submission requirement..." required rows="3"></textarea>
+      </div>
+
+      <div id="hod-approval-notice" style="font-size: 0.8rem; color: var(--status-approved-text); margin-bottom: 1.25rem; background: var(--status-approved-bg); padding: 0.65rem; border-radius: 6px; border: 1px solid var(--status-approved-border);">
+        ✓ Upon approval, a single-use time-limited Gate Authorization token will be automatically created and synchronized to campus gate checkpoints.
+      </div>
+
+      <div style="display: flex; justify-content: flex-end; gap: 0.75rem;">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-hod-decision')">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="btn-submit-hod-decision">Confirm Decision</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  function openHODDecisionModal(outpassId, reqNum, stuName, decision) {
+    document.getElementById("hod-outpass-id").value = outpassId;
+    document.getElementById("hod-decision-type").value = decision;
+    document.getElementById("hod-req-number").innerText = reqNum;
+    document.getElementById("hod-student-name").innerText = stuName;
+
+    const title = document.getElementById("hod-decision-title");
+    const btn = document.getElementById("btn-submit-hod-decision");
+    const notice = document.getElementById("hod-approval-notice");
+
+    if (decision === "APPROVED") {
+      title.innerText = `Sanction & Authorize Gate Exit — ${reqNum}`;
+      btn.innerText = "Authorize & Generate Gate Pass";
+      btn.className = "btn btn-success";
+      notice.style.display = "block";
+    } else {
+      title.innerText = `Reject Out-Pass — ${reqNum}`;
+      btn.innerText = "Reject Application";
+      btn.className = "btn btn-danger";
+      notice.style.display = "none";
+    }
+
+    openModal("modal-hod-decision");
+  }
+
+  async function submitHODDecision(e) {
+    e.preventDefault();
+    const form = document.getElementById("form-hod-decision");
+    const outpassId = document.getElementById("hod-outpass-id").value;
+    const formData = new FormData(form);
+
+    try {
+      const res = await fetch(`/hod/api/decision/${outpassId}`, {
+        method: "POST",
+        body: formData
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        showToast(data.message, "success");
+        closeModal("modal-hod-decision");
+        setTimeout(() => window.location.reload(), 1200);
+      } else {
+        showToast(data.message || "Failed to record HOD decision.", "error");
+      }
+    } catch (err) {
+      console.error(err);
+      showToast("Network error submitting HOD decision.", "error");
+    }
+  }
+</script>
+{% endblock %}

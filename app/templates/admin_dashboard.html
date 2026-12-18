@@ -1,0 +1,997 @@
+{% extends "base.html" %}
+
+{% block title %}Administrator Portal — Smart Campus Management{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Campus Administrator Console</h1>
+    <p class="page-subtitle">Master Security, User Provisioning, Approver Delegation & Audit Controls</p>
+  </div>
+  <div style="display: flex; gap: 0.65rem; flex-wrap: wrap;">
+    <button class="btn btn-primary" onclick="openModal('modal-add-user')">
+      <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+          d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
+      </svg>
+      <span>Provision New User</span>
+    </button>
+    <button class="btn btn-secondary" onclick="openModal('modal-correct-movement')">
+      <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+          d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+      </svg>
+      <span>Correct Movement Record</span>
+    </button>
+  </div>
+</div>
+
+<!-- Executive Metric Cards -->
+<div class="grid-4">
+  <div class="card stat-card">
+    <div class="stat-icon blue">🎓</div>
+    <div>
+      <div class="stat-number">{{ total_students }}</div>
+      <div class="stat-label">Total Enrolled Students</div>
+    </div>
+  </div>
+
+  <div class="card stat-card">
+    <div class="stat-icon green">🏫</div>
+    <div>
+      <div class="stat-number">{{ inside_count }}</div>
+      <div class="stat-label">Currently Inside Campus</div>
+    </div>
+  </div>
+
+  <div class="card stat-card">
+    <div class="stat-icon slate">🚪</div>
+    <div>
+      <div class="stat-number">{{ outside_count }}</div>
+      <div class="stat-label">Currently Outside Campus</div>
+    </div>
+  </div>
+
+  <div class="card stat-card">
+    <div class="stat-icon slate">👥</div>
+    <div>
+      <div class="stat-number">{{ faculty_list | length }}</div>
+      <div class="stat-label">Faculty & Approvers</div>
+    </div>
+  </div>
+</div>
+
+<div class="grid-4" style="margin-top: -0.5rem;">
+  <div class="card stat-card">
+    <div class="stat-icon amber">⏳</div>
+    <div>
+      <div class="stat-number">{{ pending_outpasses }}</div>
+      <div class="stat-label">Pending Out-Passes</div>
+    </div>
+  </div>
+
+  <div class="card stat-card">
+    <div class="stat-icon green">✓</div>
+    <div>
+      <div class="stat-number">{{ approved_outpasses }}</div>
+      <div class="stat-label">Approved Out-Passes</div>
+    </div>
+  </div>
+
+  <div class="card stat-card">
+    <div class="stat-icon blue">🚶</div>
+    <div>
+      <div class="stat-number">{{ movements_today }}</div>
+      <div class="stat-label">Gate Movements Today</div>
+    </div>
+  </div>
+
+  <div class="card stat-card">
+    <div class="stat-icon red">🚨</div>
+    <div>
+      <div class="stat-number">{{ emergency_exits_today }}</div>
+      <div class="stat-label">Emergency Exits Today</div>
+    </div>
+  </div>
+</div>
+
+<!-- Modern SaaS Tab Navigation -->
+<div class="tabs-nav">
+  <button class="tab-btn active" id="tab-btn-users" onclick="switchAdminTab('users')">
+    <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+        d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
+    </svg>
+    <span>User Accounts</span>
+    <span class="tab-badge">{{ users_list | length }}</span>
+  </button>
+
+  <button class="tab-btn" id="tab-btn-movements" onclick="switchAdminTab('movements')">
+    <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+        d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+    </svg>
+    <span>Gate Movement Logs</span>
+    <span class="tab-badge">{{ recent_movements | length }}</span>
+  </button>
+
+  <button class="tab-btn" id="tab-btn-approvers" onclick="switchAdminTab('approvers')">
+    <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+        d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+    </svg>
+    <span>Department Approvers</span>
+  </button>
+
+  <button class="tab-btn" id="tab-btn-closing" onclick="switchAdminTab('closing')">
+    <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+        d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+    </svg>
+    <span>Closing Time Config</span>
+  </button>
+
+  <button class="tab-btn" id="tab-btn-audit" onclick="switchAdminTab('audit')">
+    <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+        d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+    </svg>
+    <span>Audit Trail</span>
+    <span class="tab-badge">{{ audit_logs | length }}</span>
+  </button>
+
+  <button class="tab-btn" id="tab-btn-reports" onclick="switchAdminTab('reports')">
+    <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+        d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+    </svg>
+    <span>Export Reports</span>
+  </button>
+</div>
+
+<!-- TAB 1: USER ACCOUNTS -->
+<div id="tab-content-users" class="admin-tab-pane">
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">
+        <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+            d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+        </svg>
+        <span>System User Accounts & Identity Profiles</span>
+      </h3>
+      <span class="badge badge-approved">{{ users_list | length }} Total Accounts</span>
+    </div>
+
+    <!-- Search / Filter Bar -->
+    <div class="filter-bar">
+      <div style="flex: 1; min-width: 220px;">
+        <input type="text" id="user-search-input" class="form-control"
+          placeholder="Search by username, name, or institutional email..." onkeyup="filterUsersTable()">
+      </div>
+      <div style="min-width: 160px;">
+        <select id="user-role-filter" class="form-control" onchange="filterUsersTable()">
+          <option value="">All Roles</option>
+          <option value="STUDENT">Student</option>
+          <option value="FACULTY">Faculty / In-Charge</option>
+          <option value="HOD">HOD</option>
+          <option value="SECURITY">Security</option>
+          <option value="ADMIN">Admin</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="table-wrapper">
+      <table class="data-table" id="users-table">
+        <thead>
+          <tr>
+            <th>Username</th>
+            <th>Full Name</th>
+            <th>Role</th>
+            <th>Institutional Email</th>
+            <th>Status</th>
+            <th>Created</th>
+            <th style="text-align: right;">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for u in users_list %}
+          <tr data-username="{{ u.username | lower }}" data-name="{{ u.full_name | lower }}"
+            data-email="{{ u.email | lower }}" data-role="{{ u.role.value }}">
+            <td><strong>{{ u.username }}</strong></td>
+            <td>{{ u.full_name }}</td>
+            <td>
+              <span class="badge
+                {% if u.role.value == 'ADMIN' %}badge-emergency
+                {% elif u.role.value == 'HOD' %}badge-recommended
+                {% elif u.role.value == 'FACULTY' %}badge-pending
+                {% elif u.role.value == 'SECURITY' %}badge-used
+                {% else %}badge-approved{% endif %}">
+                {{ u.role.value }}
+              </span>
+            </td>
+            <td>{{ u.email }}</td>
+            <td>
+              {% if u.is_active %}
+              <span class="badge badge-approved" style="font-weight: 600;">● Active</span>
+              {% else %}
+              <span class="badge badge-rejected" style="font-weight: 600;">○ Inactive</span>
+              {% endif %}
+            </td>
+            <td style="font-size: 0.82rem; color: var(--text-muted);">{{ u.created_at | format_datetime("%d-%b-%Y") }}
+            </td>
+            <td style="text-align: right;">
+              <button class="btn btn-secondary btn-sm" onclick="toggleUserStatus(this.dataset.userId)"
+                data-user-id="{{ u.id }}">
+                {{ 'Deactivate' if u.is_active else 'Activate' }}
+              </button>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- TAB 2: GATE MOVEMENT RECORDS -->
+<div id="tab-content-movements" class="admin-tab-pane" style="display: none;">
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">
+        <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+            d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+        </svg>
+        <span>Gate Movement Verification Logs</span>
+      </h3>
+      <a href="/reports/movements/csv" class="btn btn-secondary btn-sm">
+        <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+            d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+        </svg>
+        <span>Export CSV</span>
+      </a>
+    </div>
+
+    <!-- Filter Bar for Movements -->
+    <div class="filter-bar">
+      <div style="flex: 1; min-width: 220px;">
+        <input type="text" id="movement-search-input" class="form-control"
+          placeholder="Search by student roll number, name, or gate..." onkeyup="filterMovementsTable()">
+      </div>
+      <div style="min-width: 140px;">
+        <select id="movement-type-filter" class="form-control" onchange="filterMovementsTable()">
+          <option value="">All Movement Types</option>
+          <option value="ENTRY">ENTRY</option>
+          <option value="EXIT">EXIT</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="table-wrapper">
+      <table class="data-table" id="movements-table">
+        <thead>
+          <tr>
+            <th>Timestamp</th>
+            <th>Student</th>
+            <th>Roll Number</th>
+            <th>Checkpoint Gate</th>
+            <th>Movement</th>
+            <th>Verification Source</th>
+            <th>Status / Note</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for m in recent_movements %}
+          <tr data-student="{% if m.student and m.student.user %}{{ m.student.user.full_name | lower }}{% endif %}"
+            data-roll="{% if m.student %}{{ m.student.roll_number | lower }}{% endif %}"
+            data-gate="{{ m.gate_name | lower }}" data-type="{{ m.movement_type.value }}">
+            <td style="font-family: monospace; font-size: 0.8rem; color: var(--text-muted);">
+              {{ m.timestamp | format_datetime("%d-%b %H:%M:%S") }}
+            </td>
+            <td>
+              {% if m.student and m.student.user %}
+              <strong>{{ m.student.user.full_name }}</strong>
+              {% else %}
+              <span style="color: var(--text-muted);">Student #{{ m.student_id }}</span>
+              {% endif %}
+            </td>
+            <td>
+              <span class="badge badge-inside" style="font-family: monospace;">
+                {{ m.student.roll_number if m.student else 'N/A' }}
+              </span>
+            </td>
+            <td style="font-size: 0.82rem;">{{ m.gate_name }}</td>
+            <td>
+              {% if m.movement_type.value == 'ENTRY' %}
+              <span class="badge badge-inside">↓ ENTRY</span>
+              {% else %}
+              <span class="badge badge-outside">↑ EXIT</span>
+              {% endif %}
+            </td>
+            <td>
+              <span class="badge
+                {% if m.is_emergency %}badge-emergency
+                {% elif m.is_corrected %}badge-used
+                {% elif m.record_source.value == 'OFFLINE_CACHE' %}badge-pending
+                {% else %}badge-approved{% endif %}" style="font-size: 0.72rem;">
+                {{ m.record_source.value }}
+              </span>
+            </td>
+            <td style="font-size: 0.82rem; color: var(--text-secondary);">
+              {% if m.is_emergency %}
+              <span style="color: #ef4444; font-weight: 600;">🚨 Emergency Exit</span>
+              {% elif m.is_corrected %}
+              <span style="color: #6366f1; font-weight: 600;">🛠️ Admin Corrected</span>
+              {% elif m.is_offline_sync %}
+              <span style="color: #f59e0b; font-weight: 600;">⚡ Offline Sync</span>
+              {% else %}
+              <span style="color: var(--text-muted);">Standard Scan</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- TAB 3: DEPARTMENT APPROVER ASSIGNMENTS -->
+<div id="tab-content-approvers" class="admin-tab-pane" style="display: none;">
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">
+        <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+            d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+        </svg>
+        <span>Department Approver & Backup Delegation</span>
+      </h3>
+    </div>
+
+    <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 1.25rem;">
+      Configure the primary and authorized alternate approvers for each department. When the primary is on leave, the
+      designated backup will be granted sanctioning authority with full audit tracking.
+    </p>
+
+    <div class="table-wrapper">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Department</th>
+            <th>Primary In-Charge</th>
+            <th>Backup In-Charge</th>
+            <th>Primary HOD</th>
+            <th>Backup HOD</th>
+            <th style="text-align: right;">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for d in departments %}
+          <tr>
+            <td><strong>{{ d.code }}</strong> — {{ d.name }}</td>
+            <td>
+              {% if d.primary_incharge %}
+              <span style="font-weight: 600;">{{ d.primary_incharge.full_name }}</span>
+              {% else %}
+              <span style="color: var(--text-muted);">Unassigned</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if d.backup_incharge %}
+              <span class="badge badge-recommended">{{ d.backup_incharge.full_name }}</span>
+              {% else %}
+              <span style="color: var(--text-muted);">None</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if d.primary_hod %}
+              <span style="font-weight: 600;">{{ d.primary_hod.full_name }}</span>
+              {% else %}
+              <span style="color: var(--text-muted);">Unassigned</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if d.backup_hod %}
+              <span class="badge badge-recommended">{{ d.backup_hod.full_name }}</span>
+              {% else %}
+              <span style="color: var(--text-muted);">None</span>
+              {% endif %}
+            </td>
+            <td style="text-align: right;">
+              <button class="btn btn-primary btn-sm" onclick="openApproverConfigModalFromButton(this)"
+                data-department-id="{{ d.id }}" data-department-code="{{ d.code }}"
+                data-primary-incharge-id="{{ d.primary_incharge_id or '' }}"
+                data-backup-incharge-id="{{ d.backup_incharge_id or '' }}"
+                data-primary-hod-id="{{ d.primary_hod_id or '' }}" data-backup-hod-id="{{ d.backup_hod_id or '' }}">
+                Configure
+              </button>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- TAB 4: COLLEGE CLOSING TIME CONFIGURATION -->
+<div id="tab-content-closing" class="admin-tab-pane" style="display: none;">
+  <div class="card" style="max-width: 620px;">
+    <div class="card-header">
+      <h3 class="card-title">
+        <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+            d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+        <span>College Closing Time & Student Reminders</span>
+      </h3>
+    </div>
+
+    <form onsubmit="submitClosingTime(event)">
+      <div class="form-group">
+        <label class="form-label">College Closing Time (24-Hour Format HH:MM)</label>
+        <input type="time" name="closing_time" id="config-closing-time" class="form-control" value="{{ closing_time }}"
+          required>
+        <span style="font-size: 0.78rem; color: var(--text-muted); margin-top: 0.25rem; display: block;">
+          Current scheduled closing: <strong>{{ closing_time }}</strong> (e.g. 16:30 is 04:30 PM).
+        </span>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Closing Reminder Lead Time (Minutes Before Closing)</label>
+        <input type="number" name="reminder_mins" id="config-reminder-mins" class="form-control"
+          value="{{ reminder_mins }}" min="5" max="120" required>
+        <span style="font-size: 0.78rem; color: var(--text-muted); margin-top: 0.25rem; display: block;">
+          Students currently recorded <strong>INSIDE</strong> campus will receive an in-portal banner reminder during
+          this window. Students recorded outside will not receive reminders.
+        </span>
+      </div>
+
+      <button type="submit" class="btn btn-primary" id="btn-save-closing">
+        <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+        </svg>
+        <span>Save Configuration</span>
+      </button>
+    </form>
+  </div>
+</div>
+
+<!-- TAB 5: AUDIT LOGS -->
+<div id="tab-content-audit" class="admin-tab-pane" style="display: none;">
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">
+        <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+            d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+        </svg>
+        <span>System Audit Trail & Security Logs</span>
+      </h3>
+      <a href="/reports/audit/csv" class="btn btn-secondary btn-sm">
+        <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+            d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+        </svg>
+        <span>Export Audit CSV</span>
+      </a>
+    </div>
+
+    <div class="table-wrapper">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Timestamp</th>
+            <th>User</th>
+            <th>Role</th>
+            <th>Action</th>
+            <th>Target Entity</th>
+            <th>Details & Explanation</th>
+            <th>IP Address</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for log in audit_logs %}
+          <tr>
+            <td style="font-family: monospace; font-size: 0.78rem; color: var(--text-muted);">
+              {{ log.timestamp | format_datetime("%d-%b %H:%M:%S") }}
+            </td>
+            <td><strong>{{ log.username or 'SYSTEM' }}</strong></td>
+            <td>
+              <span class="badge badge-used" style="font-size: 0.68rem;">{{ log.role or 'SYS' }}</span>
+            </td>
+            <td><code
+                style="background-color: var(--bg-subtle); padding: 0.2rem 0.4rem; border-radius: 4px; font-size: 0.78rem;">{{ log.action }}</code>
+            </td>
+            <td style="font-size: 0.82rem;">{{ log.target_entity or 'N/A' }} #{{ log.target_id or '' }}</td>
+            <td style="font-size: 0.82rem; color: var(--text-secondary); max-width: 320px;">{{ log.details }}</td>
+            <td style="font-family: monospace; font-size: 0.75rem; color: var(--text-muted);">{{ log.ip_address or
+              '127.0.0.1' }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- TAB 6: REPORTS & EXPORTS -->
+<div id="tab-content-reports" class="admin-tab-pane" style="display: none;">
+  <div class="grid-2">
+    <div class="card">
+      <div style="display: flex; align-items: flex-start; gap: 0.75rem; margin-bottom: 0.75rem;">
+        <div class="stat-icon blue" style="width: 40px; height: 40px; font-size: 1.1rem; flex-shrink: 0;">🚶</div>
+        <div>
+          <h3 class="card-title" style="margin-bottom: 0.25rem;">Gate Movements Report</h3>
+          <p style="font-size: 0.82rem; color: var(--text-muted); line-height: 1.5;">
+            Export complete gate movement history including roll numbers, gate checkpoint, movement type
+            (Entry/Exit/Re-entry), offline synchronization records, and emergency exits.
+          </p>
+        </div>
+      </div>
+      <a href="/reports/movements/csv" class="btn btn-primary" style="margin-top: 0.5rem; display: inline-flex;">
+        <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+            d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+        </svg>
+        <span>Download Movements CSV</span>
+      </a>
+    </div>
+
+    <div class="card">
+      <div style="display: flex; align-items: flex-start; gap: 0.75rem; margin-bottom: 0.75rem;">
+        <div class="stat-icon green" style="width: 40px; height: 40px; font-size: 1.1rem; flex-shrink: 0;">✍️</div>
+        <div>
+          <h3 class="card-title" style="margin-bottom: 0.25rem;">Out-Pass Applications Report</h3>
+          <p style="font-size: 0.82rem; color: var(--text-muted); line-height: 1.5;">
+            Export all out-pass records, sanction status, in-charge recommendations, HOD approval remarks, and parent
+            phone verification outcomes.
+          </p>
+        </div>
+      </div>
+      <a href="/reports/outpasses/csv" class="btn btn-primary" style="margin-top: 0.5rem; display: inline-flex;">
+        <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+            d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+        </svg>
+        <span>Download Out-Passes CSV</span>
+      </a>
+    </div>
+
+    <div class="card">
+      <div style="display: flex; align-items: flex-start; gap: 0.75rem; margin-bottom: 0.75rem;">
+        <div class="stat-icon amber" style="width: 40px; height: 40px; font-size: 1.1rem; flex-shrink: 0;">📊</div>
+        <div>
+          <h3 class="card-title" style="margin-bottom: 0.25rem;">Class Headcount Discrepancies</h3>
+          <p style="font-size: 0.82rem; color: var(--text-muted); line-height: 1.5;">
+            Export classroom physical headcounts, recorded discrepancies, and cross-references with gate exit
+            authorizations.
+          </p>
+        </div>
+      </div>
+      <a href="/reports/headcount/csv" class="btn btn-primary" style="margin-top: 0.5rem; display: inline-flex;">
+        <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+            d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+        </svg>
+        <span>Download Headcount CSV</span>
+      </a>
+    </div>
+
+    <div class="card">
+      <div style="display: flex; align-items: flex-start; gap: 0.75rem; margin-bottom: 0.75rem;">
+        <div class="stat-icon slate" style="width: 40px; height: 40px; font-size: 1.1rem; flex-shrink: 0;">🛡️</div>
+        <div>
+          <h3 class="card-title" style="margin-bottom: 0.25rem;">Security & Audit Log Export</h3>
+          <p style="font-size: 0.82rem; color: var(--text-muted); line-height: 1.5;">
+            Download complete immutable system audit logs for administrative inspection, external viva demonstration, or
+            accreditation compliance.
+          </p>
+        </div>
+      </div>
+      <a href="/reports/audit/csv" class="btn btn-primary" style="margin-top: 0.5rem; display: inline-flex;">
+        <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+            d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+        </svg>
+        <span>Download Audit Log CSV</span>
+      </a>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Authorized Movement Record Correction -->
+<div class="modal-overlay" id="modal-correct-movement">
+  <div class="modal-container">
+    <div class="modal-header">
+      <h3 class="modal-title">Authorized Movement Record Correction</h3>
+      <button class="modal-close" onclick="closeModal('modal-correct-movement')">✕</button>
+    </div>
+
+    <p style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 1.25rem; line-height: 1.5;">
+      Authorized administrative correction for tailgating, unrecorded scans, or card read errors. All corrections
+      preserve immutable original logs and mandate an explanation.
+    </p>
+
+    <form id="form-correct-movement" onsubmit="submitMovementCorrection(event)">
+      <div class="form-group">
+        <label class="form-label">Select Student</label>
+        <select name="student_id" id="correction-student-id" class="form-control" required>
+          <option value="">-- Choose Student --</option>
+          {% for s in students_list %}
+          <option value="{{ s.id }}">{{ s.user.full_name }} ({{ s.roll_number }}) — Currently: {{
+            s.current_campus_status.value }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Corrected Campus Status</label>
+        <select name="target_status" class="form-control" required>
+          <option value="OUTSIDE">OUTSIDE CAMPUS (Student verified to have left)</option>
+          <option value="INSIDE">INSIDE CAMPUS (Student verified to be inside)</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Mandatory Correction Reason & CCTV Evidence Details</label>
+        <textarea name="reason" class="form-control"
+          placeholder="Specify verification evidence (e.g. CCTV verified exit at 14:15, card scanner failure)..."
+          required rows="3"></textarea>
+      </div>
+
+      <div style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.5rem;">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-correct-movement')">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="btn-submit-correction">Commit Correction</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal: Provision New User -->
+<div class="modal-overlay" id="modal-add-user">
+  <div class="modal-container" style="max-width: 620px;">
+    <div class="modal-header">
+      <h3 class="modal-title">Provision New Campus Account</h3>
+      <button class="modal-close" onclick="closeModal('modal-add-user')">✕</button>
+    </div>
+
+    <form id="form-add-user" onsubmit="submitAddUser(event)">
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Username</label>
+          <input type="text" name="username" class="form-control" placeholder="e.g. student3" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label">System Role</label>
+          <select name="role" id="new-user-role" class="form-control" required onchange="onRoleChanged(this.value)">
+            <option value="STUDENT">Student</option>
+            <option value="FACULTY">Faculty / In-Charge</option>
+            <option value="HOD">Head of Department (HOD)</option>
+            <option value="SECURITY">Security Guard</option>
+            <option value="ADMIN">Administrator</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Full Name</label>
+          <input type="text" name="full_name" class="form-control" placeholder="e.g. John Doe" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Institutional Email</label>
+          <input type="email" name="email" class="form-control" placeholder="e.g. j.doe@apex.edu" required>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Temporary Password</label>
+          <input type="password" name="password" class="form-control" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Phone Number</label>
+          <input type="text" name="phone" class="form-control" placeholder="+91 9876543210">
+        </div>
+      </div>
+
+      <!-- Department field for Student, Faculty and HOD -->
+      <div id="department-field">
+        <div class="form-group">
+          <label class="form-label">Department</label>
+          <select name="department_id" id="new-user-department" class="form-control">
+            <option value="">Select Department</option>
+            {% for d in departments %}
+            <option value="{{ d.id }}">{{ d.code }} - {{ d.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <!-- Student-specific fields -->
+      <div id="student-specific-fields">
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Roll Number</label>
+            <input type="text" name="roll_number" class="form-control" placeholder="e.g. 23A91A0503">
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Parent / Guardian Name</label>
+            <input type="text" name="parent_name" class="form-control" value="Guardian">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Parent Contact Phone</label>
+            <input type="text" name="parent_phone" class="form-control" value="+91 9876543210">
+          </div>
+        </div>
+      </div>
+
+      <div style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.5rem;">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-add-user')">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="btn-submit-new-user">Create Account</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal: Configure Approvers -->
+<div class="modal-overlay" id="modal-config-approvers">
+  <div class="modal-container">
+    <div class="modal-header">
+      <h3 class="modal-title">Configure Approvers: <span id="approver-dept-code"></span></h3>
+      <button class="modal-close" onclick="closeModal('modal-config-approvers')">✕</button>
+    </div>
+
+    <form id="form-config-approvers" onsubmit="submitApprovers(event)">
+      <input type="hidden" name="department_id" id="config-approver-dept-id">
+
+      <div class="form-group">
+        <label class="form-label">Primary In-Charge</label>
+        <select name="primary_incharge_id" id="select-primary-incharge" class="form-control">
+          <option value="">-- None --</option>
+          {% for f in faculty_list %}
+          <option value="{{ f.id }}">{{ f.full_name }} ({{ f.role.value }})</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Backup In-Charge (Alternate)</label>
+        <select name="backup_incharge_id" id="select-backup-incharge" class="form-control">
+          <option value="">-- None --</option>
+          {% for f in faculty_list %}
+          <option value="{{ f.id }}">{{ f.full_name }} ({{ f.role.value }})</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Primary Head of Department (HOD)</label>
+        <select name="primary_hod_id" id="select-primary-hod" class="form-control">
+          <option value="">-- None --</option>
+          {% for f in faculty_list %}
+          <option value="{{ f.id }}">{{ f.full_name }} ({{ f.role.value }})</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Backup / Alternate HOD</label>
+        <select name="backup_hod_id" id="select-backup-hod" class="form-control">
+          <option value="">-- None --</option>
+          {% for f in faculty_list %}
+          <option value="{{ f.id }}">{{ f.full_name }} ({{ f.role.value }})</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.5rem;">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-config-approvers')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Assignments</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  function switchAdminTab(tabName) {
+    document.querySelectorAll(".admin-tab-pane").forEach(p => p.style.display = "none");
+    document.querySelectorAll("[id^='tab-btn-']").forEach(b => {
+      b.classList.remove("active");
+      b.classList.remove("active-tab-btn");
+    });
+
+    const pane = document.getElementById(`tab-content-${tabName}`);
+    const btn = document.getElementById(`tab-btn-${tabName}`);
+    if (pane) pane.style.display = "block";
+    if (btn) {
+      btn.classList.add("active");
+      btn.classList.add("active-tab-btn");
+    }
+  }
+
+  function filterUsersTable() {
+    const query = (document.getElementById("user-search-input").value || "").toLowerCase().trim();
+    const role = (document.getElementById("user-role-filter").value || "").toUpperCase().trim();
+    const rows = document.querySelectorAll("#users-table tbody tr");
+
+    rows.forEach(r => {
+      const u = r.getAttribute("data-username") || "";
+      const n = r.getAttribute("data-name") || "";
+      const e = r.getAttribute("data-email") || "";
+      const ro = r.getAttribute("data-role") || "";
+
+      const matchesText = !query || u.includes(query) || n.includes(query) || e.includes(query);
+      const matchesRole = !role || ro === role;
+
+      r.style.display = (matchesText && matchesRole) ? "" : "none";
+    });
+  }
+
+  function filterMovementsTable() {
+    const query = (document.getElementById("movement-search-input").value || "").toLowerCase().trim();
+    const type = (document.getElementById("movement-type-filter").value || "").toUpperCase().trim();
+    const rows = document.querySelectorAll("#movements-table tbody tr");
+
+    rows.forEach(r => {
+      const s = r.getAttribute("data-student") || "";
+      const roll = r.getAttribute("data-roll") || "";
+      const g = r.getAttribute("data-gate") || "";
+      const t = r.getAttribute("data-type") || "";
+
+      const matchesText = !query || s.includes(query) || roll.includes(query) || g.includes(query);
+      const matchesType = !type || t === type;
+
+      r.style.display = (matchesText && matchesType) ? "" : "none";
+    });
+  }
+
+  function onRoleChanged(role) {
+    const studentFields = document.getElementById("student-specific-fields");
+    if (studentFields) {
+      studentFields.style.display = (role === "STUDENT") ? "block" : "none";
+    }
+  }
+
+  async function submitClosingTime(e) {
+    e.preventDefault();
+    const time = document.getElementById("config-closing-time").value;
+    const mins = document.getElementById("config-reminder-mins").value;
+    const btn = document.getElementById("btn-save-closing");
+    btn.disabled = true;
+
+    const fd = new FormData();
+    fd.append("closing_time", time);
+    fd.append("reminder_mins", mins);
+
+    try {
+      const res = await fetch("/admin/api/update-closing-time", { method: "POST", body: fd });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        showToast(data.message, "success");
+      } else {
+        showToast("Failed to update closing time.", "error");
+      }
+    } catch (err) {
+      showToast("Network error saving closing time.", "error");
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  function openApproverConfigModal(deptId, deptCode, priInc, bkpInc, priHod, bkpHod) {
+    document.getElementById("config-approver-dept-id").value = deptId;
+    document.getElementById("approver-dept-code").innerText = deptCode;
+
+    if (priInc) document.getElementById("select-primary-incharge").value = priInc;
+    if (bkpInc) document.getElementById("select-backup-incharge").value = bkpInc;
+    if (priHod) document.getElementById("select-primary-hod").value = priHod;
+    if (bkpHod) document.getElementById("select-backup-hod").value = bkpHod;
+
+    openModal("modal-config-approvers");
+  }
+
+  function openApproverConfigModalFromButton(button) {
+    const data = button.dataset;
+
+    openApproverConfigModal(
+      data.departmentId,
+      data.departmentCode,
+      data.primaryInchargeId || null,
+      data.backupInchargeId || null,
+      data.primaryHodId || null,
+      data.backupHodId || null
+    );
+  }
+
+  async function submitApprovers(e) {
+    e.preventDefault();
+    const form = document.getElementById("form-config-approvers");
+    const fd = new FormData(form);
+
+    try {
+      const res = await fetch("/admin/api/assign-approvers", { method: "POST", body: fd });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        showToast(data.message, "success");
+        closeModal("modal-config-approvers");
+        setTimeout(() => window.location.reload(), 1200);
+      } else {
+        showToast("Failed to save approvers.", "error");
+      }
+    } catch (err) {
+      showToast("Network error saving approver assignments.", "error");
+    }
+  }
+
+  async function submitMovementCorrection(e) {
+    e.preventDefault();
+    const form = document.getElementById("form-correct-movement");
+    const fd = new FormData(form);
+    const btn = document.getElementById("btn-submit-correction");
+    btn.disabled = true;
+
+    try {
+      const res = await fetch("/admin/api/correct-movement", { method: "POST", body: fd });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        showToast(data.message, "success");
+        closeModal("modal-correct-movement");
+        setTimeout(() => window.location.reload(), 1200);
+      } else {
+        showToast(data.message || "Failed to commit correction.", "error");
+        btn.disabled = false;
+      }
+    } catch (err) {
+      showToast("Network error submitting correction.", "error");
+      btn.disabled = false;
+    }
+  }
+
+  async function submitAddUser(e) {
+    e.preventDefault();
+    const form = document.getElementById("form-add-user");
+    const fd = new FormData(form);
+    const btn = document.getElementById("btn-submit-new-user");
+    btn.disabled = true;
+
+    try {
+      const res = await fetch("/admin/api/users/create", { method: "POST", body: fd });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        showToast(data.message, "success");
+        closeModal("modal-add-user");
+        setTimeout(() => window.location.reload(), 1200);
+      } else {
+        showToast(data.message || "Failed to create user.", "error");
+        btn.disabled = false;
+      }
+    } catch (err) {
+      showToast("Network error provisioning user.", "error");
+      btn.disabled = false;
+    }
+  }
+
+  async function toggleUserStatus(userId) {
+    try {
+      const res = await fetch(`/admin/api/users/toggle-status/${userId}`, { method: "POST" });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        showToast(data.message, "info");
+        setTimeout(() => window.location.reload(), 1000);
+      }
+    } catch (err) {
+      showToast("Network error toggling user status.", "error");
+    }
+  }
+</script>
+{% endblock %}

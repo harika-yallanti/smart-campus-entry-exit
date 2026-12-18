@@ -1,0 +1,614 @@
+{% extends "base.html" %}
+
+{% block title %}Faculty & In-Charge Portal — Reviews & Headcount{% endblock %}
+{% block page_title %}Class In-Charge Review & Attendance Console{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Faculty In-Charge Dashboard</h1>
+    <p class="page-subtitle">Welcome, {{ user.full_name }} • Student Leave Reviews, Parent Verifications & Attendance
+      Audit</p>
+  </div>
+  <div style="display: flex; gap: 0.75rem;">
+    <button class="btn btn-primary" onclick="openModal('modal-headcount')">
+      <span>📊</span> <span>Record Class Headcount</span>
+    </button>
+  </div>
+</div>
+
+<!-- 4 Summary Metric Cards -->
+<div class="grid-4">
+  <div class="card stat-card">
+    <div class="stat-icon amber">⏳</div>
+    <div>
+      <div class="stat-number">{{ pending_requests | length }}</div>
+      <div class="stat-label">Pending Reviews</div>
+    </div>
+  </div>
+
+  <div class="card stat-card">
+    <div class="stat-icon red">🚨</div>
+    <div>
+      <div class="stat-number">{{ emergency_requests | length }}</div>
+      <div class="stat-label">Emergency Requests</div>
+    </div>
+  </div>
+
+  <div class="card stat-card">
+    <div class="stat-icon green">✓</div>
+    <div>
+      <div class="stat-number">{{ reviewed_requests | length }}</div>
+      <div class="stat-label">Reviewed Passes</div>
+    </div>
+  </div>
+
+  <div class="card stat-card">
+    <div class="stat-icon slate">👥</div>
+    <div>
+      <div class="stat-number">{{ headcounts | length }}</div>
+      <div class="stat-label">Headcount Logs</div>
+    </div>
+  </div>
+</div>
+
+<!-- Priority Emergency Requests Alert -->
+{% if emergency_requests %}
+<div class="card"
+  style="border: 2px solid #ef4444; margin-bottom: 1.5rem; background-color: var(--status-emergency-bg);">
+  <div class="card-header" style="border-bottom-color: var(--status-emergency-border);">
+    <h3 class="card-title" style="color: var(--status-emergency-text);">
+      <span>🚨</span> <span>URGENT: Emergency Out-Pass Requests Flagged</span>
+    </h3>
+    <span class="badge badge-emergency">Urgent Action Required</span>
+  </div>
+
+  <div class="table-wrapper">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Request No</th>
+          <th>Student Details</th>
+          <th>Class</th>
+          <th>Emergency Reason & Details</th>
+          <th>Time</th>
+          <th>Quick Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in emergency_requests %}
+        <tr>
+          <td><strong>{{ r.request_number }}</strong></td>
+          <td>
+            <strong>{{ r.student.user.full_name }}</strong><br>
+            <span style="font-family: monospace; font-size: 0.78rem; color: var(--primary);">{{ r.student.roll_number
+              }}</span>
+          </td>
+          <td>{{ r.student.department.code }} - {{ r.student.college_class.name if r.student.college_class else 'N/A' }}
+          </td>
+          <td><span style="color: var(--status-emergency-text); font-weight: 600;">{{ r.reason_details }}</span></td>
+          <td>{{ r.exit_date }} at {{ r.exit_time }}</td>
+          <td>
+            <div style="display: flex; gap: 0.4rem;">
+              <button class="btn btn-success btn-sm" onclick="openReviewModalFromButton(this)"
+                data-outpass-id="{{ r.id }}" data-request-number="{{ r.request_number }}"
+                data-student-name="{{ r.student.user.full_name }}" data-action="RECOMMEND">
+                Recommend to HOD
+              </button>
+
+              <button class="btn btn-danger btn-sm" onclick="openReviewModalFromButton(this)"
+                data-outpass-id="{{ r.id }}" data-request-number="{{ r.request_number }}"
+                data-student-name="{{ r.student.user.full_name }}" data-action="REJECT">
+                Decline
+              </button>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+<!-- Pending Out-Pass Review Section -->
+<div class="card" style="margin-bottom: 1.5rem;">
+  <div class="card-header">
+    <h3 class="card-title"><span>⏳</span> <span>Pending Out-Pass Requests Awaiting In-Charge Review</span></h3>
+    <span class="badge badge-pending">{{ pending_requests | length }} Awaiting Recommendation</span>
+  </div>
+
+  {% if pending_requests %}
+  <div class="table-wrapper">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Request No</th>
+          <th>Student Identity</th>
+          <th>Category & Purpose</th>
+          <th>Leave Schedule</th>
+          <th>Parent Verification</th>
+          <th>Supporting Docs</th>
+          <th>Recommendation Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in pending_requests %}
+        <tr>
+          <td><strong>{{ p.request_number }}</strong></td>
+          <td>
+            <strong>{{ p.student.user.full_name }}</strong><br>
+            <span style="font-family: monospace; font-size: 0.78rem; color: var(--primary);">{{ p.student.roll_number
+              }}</span><br>
+            <span style="font-size: 0.72rem; color: var(--text-muted);">{{ p.student.department.code }} • {{
+              p.student.year_of_study }}</span>
+          </td>
+          <td>
+            <strong>{{ p.reason_category }}</strong>
+            <div style="font-size: 0.8rem; color: var(--text-secondary); max-width: 250px;">{{ p.reason_details }}</div>
+          </td>
+          <td>
+            <div>{{ p.exit_date }} at {{ p.exit_time }}</div>
+            <div style="font-size: 0.75rem; color: var(--text-muted);">Return: {{ p.expected_return_time or 'Same day'
+              }}</div>
+          </td>
+          <td>
+            {% if p.parent_contacted %}
+            <span class="badge badge-approved" title="{{ p.parent_verification_notes }}">✓ {{
+              p.parent_verification_outcome }}</span>
+            {% else %}
+            <button class="btn btn-secondary btn-sm" onclick="openParentModalFromButton(this)"
+              data-outpass-id="{{ p.id }}" data-student-name="{{ p.student.user.full_name }}"
+              data-parent-name="{{ p.student.parent_name }}" data-parent-phone="{{ p.student.parent_phone }}">
+              Contact Parent
+            </button>
+            {% endif %}
+          </td>
+          <td>
+            {% if p.supporting_doc_path %}
+            <a href="/incharge/outpass/{{ p.id }}/document" target="_blank" rel="noopener noreferrer"
+              class="btn btn-secondary btn-sm">📎 View Doc</a>
+            {% else %}
+            <span style="color: var(--text-muted); font-size: 0.75rem;">None</span>
+            {% endif %}
+          </td>
+          <td>
+            <div style="display: flex; gap: 0.35rem;">
+              <button class="btn btn-primary btn-sm" onclick="openReviewModalFromButton(this)"
+                data-outpass-id="{{ p.id }}" data-request-number="{{ p.request_number }}"
+                data-student-name="{{ p.student.user.full_name }}" data-action="RECOMMEND">
+                Recommend
+              </button>
+
+              <button class="btn btn-danger btn-sm" onclick="openReviewModalFromButton(this)"
+                data-outpass-id="{{ p.id }}" data-request-number="{{ p.request_number }}"
+                data-student-name="{{ p.student.user.full_name }}" data-action="REJECT">
+                Decline
+              </button>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <div class="empty-state-icon">✅</div>
+    <p>All student out-pass applications for your assigned classes have been reviewed.</p>
+  </div>
+  {% endif %}
+</div>
+
+<!-- Class Headcount & Attendance Module -->
+<div class="card" style="margin-bottom: 1.5rem;">
+  <div class="card-header">
+    <h3 class="card-title"><span>📊</span> <span>Classroom Attendance & Headcount Discrepancy Audits</span></h3>
+    <button class="btn btn-secondary btn-sm" onclick="openModal('modal-headcount')">+ New Headcount Entry</button>
+  </div>
+
+  {% if headcounts %}
+  <div class="table-wrapper">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Date & Period</th>
+          <th>Class</th>
+          <th>Expected Enrolled</th>
+          <th>Physical Headcount</th>
+          <th>Discrepancy</th>
+          <th>Outside with Pass</th>
+          <th>Audit Remarks</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for h in headcounts %}
+        <tr>
+          <td>{{ h.record_date }} ({{ h.period_time }})</td>
+          <td><strong>{{ h.college_class.name if h.college_class else 'Class' }}</strong></td>
+          <td>{{ h.expected_count }}</td>
+          <td>{{ h.actual_count }}</td>
+          <td>
+            {% if h.discrepancy < 0 %} <span class="badge badge-emergency">{{ h.discrepancy }} Students Missing</span>
+              {% elif h.discrepancy > 0 %}
+              <span class="badge badge-pending">+{{ h.discrepancy }} Extra</span>
+              {% else %}
+              <span class="badge badge-approved">Matched (0)</span>
+              {% endif %}
+          </td>
+          <td>{{ h.outside_with_outpass_count }} student(s)</td>
+          <td style="font-size: 0.8rem; color: var(--text-secondary);">{{ h.notes or 'None' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <p>No classroom headcount records submitted yet.</p>
+  </div>
+  {% endif %}
+</div>
+
+<!-- History of Reviewed Recommendations Table -->
+<div class="card">
+  <div class="card-header">
+    <h3 class="card-title"><span>📜</span> <span>History of Reviewed Recommendations</span></h3>
+    <span class="badge badge-used">{{ reviewed_requests | length }} Records</span>
+  </div>
+
+  {% if reviewed_requests %}
+  <div class="table-wrapper">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Request No</th>
+          <th>Student</th>
+          <th>Category</th>
+          <th>Exit Date</th>
+          <th>My Recommendation</th>
+          <th>HOD Decision Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in reviewed_requests %}
+        <tr>
+          <td><strong>{{ r.request_number }}</strong></td>
+          <td>{{ r.student.user.full_name }} ({{ r.student.roll_number }})</td>
+          <td>{{ r.reason_category }}</td>
+          <td>{{ r.exit_date }}</td>
+          <td>
+            {% if r.incharge_recommendation == 'RECOMMENDED' %}
+            <span class="badge badge-recommended">Recommended</span>
+            {% elif r.incharge_recommendation == 'REJECTED' %}
+            <span class="badge badge-rejected">Declined</span>
+            {% else %}
+            <span class="badge badge-used">Reviewed</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if r.status.value == 'APPROVED' %}
+            <span class="badge badge-approved">Sanctioned by HOD</span>
+            {% elif r.status.value == 'USED' %}
+            <span class="badge badge-used">Exit Completed</span>
+            {% elif r.status.value == 'REJECTED' %}
+            <span class="badge badge-rejected">Rejected</span>
+            {% else %}
+            <span class="badge badge-pending">{{ r.status.value }}</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <p>No historical recommendation records on file.</p>
+  </div>
+  {% endif %}
+</div>
+
+<!-- Modal: In-Charge Recommendation Modal -->
+<div class="modal-overlay" id="modal-review-outpass">
+  <div class="modal-container">
+    <div class="modal-header">
+      <h3 class="modal-title" id="review-modal-title">Review Out-Pass Application</h3>
+      <button class="modal-close" onclick="closeModal('modal-review-outpass')">✕</button>
+    </div>
+
+    <form id="form-review-outpass" onsubmit="submitReview(event)">
+      <input type="hidden" name="outpass_id" id="review-outpass-id">
+      <input type="hidden" name="recommendation" id="review-recommendation-type">
+
+      <div class="form-group">
+        <label class="form-label">In-Charge Recommendation Remarks</label>
+        <textarea name="remarks" class="form-control"
+          placeholder="Specify observations, verification notes, or reasons for HOD review..." required
+          rows="3"></textarea>
+      </div>
+
+      <p style="font-size: 0.78rem; color: var(--text-muted); margin-bottom: 1.25rem;">
+        Note: Recommending this leave forwards it directly to the Head of Department (HOD) for final exit sanction.
+      </p>
+
+      <div style="display: flex; justify-content: flex-end; gap: 0.75rem;">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-review-outpass')">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="btn-submit-review">Submit Recommendation</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal: Parent Verification Modal -->
+<div class="modal-overlay" id="modal-parent-verify">
+  <div class="modal-container">
+    <div class="modal-header">
+      <h3 class="modal-title">Parent / Guardian Verification Call</h3>
+      <button class="modal-close" onclick="closeModal('modal-parent-verify')">✕</button>
+    </div>
+
+    <form id="form-parent-verify" onsubmit="submitParentVerify(event)">
+      <input type="hidden" name="outpass_id" id="parent-outpass-id">
+
+      <div
+        style="background-color: var(--bg-subtle); border: 1px solid var(--border-main); padding: 0.85rem 1rem; border-radius: 8px; margin-bottom: 1.25rem; font-size: 0.85rem;">
+        <div><strong>Student:</strong> <span id="parent-student-name"></span></div>
+        <div><strong>Registered Parent:</strong> <span id="parent-guardian-name"></span></div>
+        <div style="margin-top: 0.25rem;">
+          <strong>Contact Phone:</strong>
+          <span id="parent-guardian-phone"
+            style="font-weight: 700; color: var(--primary); font-family: monospace; font-size: 0.95rem;"></span>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Verification Call Outcome</label>
+        <select name="outcome" class="form-control" required>
+          <option value="VERIFIED">VERIFIED — Parent confirmed permission over phone call</option>
+          <option value="REJECTED_BY_PARENT">DECLINED — Parent refused permission for student departure</option>
+          <option value="UNREACHABLE">UNREACHABLE — Parent contact unanswered or disconnected</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Conversation Notes & Time</label>
+        <textarea name="notes" class="form-control" placeholder="Record details of conversation with parent/guardian..."
+          rows="2"></textarea>
+      </div>
+
+      <div style="display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.25rem;">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-parent-verify')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Verification Record</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal: Record Headcount -->
+<div class="modal-overlay" id="modal-headcount">
+  <div class="modal-container">
+    <div class="modal-header">
+      <h3 class="modal-title">Record Classroom Physical Headcount</h3>
+      <button class="modal-close" onclick="closeModal('modal-headcount')">✕</button>
+    </div>
+
+    <form id="form-headcount" onsubmit="submitHeadcountForm(event)">
+      <div class="form-group">
+        <label class="form-label">Department & Class</label>
+        <select name="class_id" class="form-control" id="select-headcount-class" required
+          onchange="onClassSelected(this)">
+          <option value="">-- Select Assigned Class --</option>
+          {% for c in classes %}
+          <option value="{{ c.id }}" data-dept="{{ c.department_id }}" data-enrolled="{{ c.total_enrolled }}">{{
+            c.department.code }} - {{ c.name }} ({{ c.year_level }})</option>
+          {% endfor %}
+        </select>
+        <input type="hidden" name="department_id" id="headcount-dept-id">
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Date</label>
+          <input type="date" name="record_date" id="headcount-date" class="form-control" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Period / Lecture Slot</label>
+          <input type="text" name="period_time" class="form-control" placeholder="e.g. 10:00 - 11:00 AM" required>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Expected Enrolled</label>
+          <input type="number" name="expected_count" id="headcount-expected" class="form-control" value="60" required
+            oninput="calcDiscrepancy()">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Physical Count Present</label>
+          <input type="number" name="actual_count" id="headcount-actual" class="form-control"
+            placeholder="Count students in room" required oninput="calcDiscrepancy()">
+        </div>
+      </div>
+
+      <!-- Live Discrepancy Preview -->
+      <div id="discrepancy-preview" class="discrepancy-alert-box" style="display: none;">
+        <div class="discrepancy-title">⚠️ Headcount Discrepancy: <span id="discrepancy-diff-val">0</span> Students</div>
+        <p style="font-size: 0.8rem;">
+          Notice: Numerical headcount discrepancies require manual verification. Gate scanning alone detects physical
+          campus exits, not internal classroom absences.
+        </p>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Verification Remarks & Discrepancy Details</label>
+        <textarea name="notes" class="form-control"
+          placeholder="Notes on absent students, authorized out-passes cross-referenced, etc..."></textarea>
+      </div>
+
+      <div style="display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.25rem;">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-headcount')">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="btn-submit-headcount">Save Headcount Record</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  document.addEventListener("DOMContentLoaded", () => {
+    const d = document.getElementById("headcount-date");
+    if (d) d.value = new Date().toISOString().split("T")[0];
+  });
+
+  function openReviewModal(outpassId, reqNum, stuName, action) {
+    document.getElementById("review-outpass-id").value = outpassId;
+    document.getElementById("review-recommendation-type").value = action;
+    const title = document.getElementById("review-modal-title");
+    const btn = document.getElementById("btn-submit-review");
+
+    if (action === "RECOMMEND") {
+      title.innerText = `Recommend ${reqNum} (${stuName}) to HOD`;
+      btn.innerText = "Recommend to HOD";
+      btn.className = "btn btn-primary";
+    } else {
+      title.innerText = `Decline ${reqNum} (${stuName})`;
+      btn.innerText = "Decline Out-Pass";
+      btn.className = "btn btn-danger";
+    }
+    openModal("modal-review-outpass");
+  }
+
+  function openReviewModalFromButton(button) {
+    const data = button.dataset;
+
+    openReviewModal(
+      data.outpassId,
+      data.requestNumber,
+      data.studentName,
+      data.action
+    );
+  }
+
+  function openParentModal(outpassId, stuName, parentName, parentPhone) {
+    document.getElementById("parent-outpass-id").value = outpassId;
+    document.getElementById("parent-student-name").innerText = stuName;
+    document.getElementById("parent-guardian-name").innerText = parentName;
+    document.getElementById("parent-guardian-phone").innerText = parentPhone;
+    openModal("modal-parent-verify");
+  }
+
+  function openParentModalFromButton(button) {
+    const data = button.dataset;
+
+    openParentModal(
+      data.outpassId,
+      data.studentName,
+      data.parentName,
+      data.parentPhone
+    );
+  }
+
+  async function submitReview(e) {
+    e.preventDefault();
+    const form = document.getElementById("form-review-outpass");
+    const outpassId = document.getElementById("review-outpass-id").value;
+    const formData = new FormData(form);
+
+    try {
+      const res = await fetch(`/incharge/api/review/${outpassId}`, {
+        method: "POST",
+        body: formData
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        showToast(data.message, "success");
+        closeModal("modal-review-outpass");
+        setTimeout(() => window.location.reload(), 1200);
+      } else {
+        showToast(data.message || "Failed to submit review.", "error");
+      }
+    } catch (err) {
+      console.error(err);
+      showToast("Network error submitting review.", "error");
+    }
+  }
+
+  async function submitParentVerify(e) {
+    e.preventDefault();
+    const form = document.getElementById("form-parent-verify");
+    const outpassId = document.getElementById("parent-outpass-id").value;
+    const formData = new FormData(form);
+
+    try {
+      const res = await fetch(`/incharge/api/parent-verify/${outpassId}`, {
+        method: "POST",
+        body: formData
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        showToast("Parent verification record saved!", "success");
+        closeModal("modal-parent-verify");
+        setTimeout(() => window.location.reload(), 1200);
+      } else {
+        showToast(data.message || "Failed to save verification.", "error");
+      }
+    } catch (err) {
+      console.error(err);
+      showToast("Network error saving verification.", "error");
+    }
+  }
+
+  function onClassSelected(sel) {
+    const opt = sel.options[sel.selectedIndex];
+    if (opt && opt.dataset.dept) {
+      document.getElementById("headcount-dept-id").value = opt.dataset.dept;
+      document.getElementById("headcount-expected").value = opt.dataset.enrolled || 60;
+      calcDiscrepancy();
+    }
+  }
+
+  function calcDiscrepancy() {
+    const exp = parseInt(document.getElementById("headcount-expected").value) || 0;
+    const act = parseInt(document.getElementById("headcount-actual").value) || 0;
+    const diff = act - exp;
+    const box = document.getElementById("discrepancy-preview");
+    const val = document.getElementById("discrepancy-diff-val");
+
+    if (act > 0 && diff !== 0) {
+      box.style.display = "block";
+      val.innerText = `${diff > 0 ? '+' : ''}${diff}`;
+    } else {
+      box.style.display = "none";
+    }
+  }
+
+  async function submitHeadcountForm(e) {
+    e.preventDefault();
+    const form = document.getElementById("form-headcount");
+    const formData = new FormData(form);
+
+    try {
+      const res = await fetch("/incharge/api/headcount", {
+        method: "POST",
+        body: formData
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        showToast(data.message, "success");
+        if (data.warning) {
+          alert(data.warning);
+        }
+        closeModal("modal-headcount");
+        setTimeout(() => window.location.reload(), 1200);
+      } else {
+        showToast(data.message || "Failed to record headcount.", "error");
+      }
+    } catch (err) {
+      console.error(err);
+      showToast("Network error saving headcount.", "error");
+    }
+  }
+</script>
+{% endblock %}

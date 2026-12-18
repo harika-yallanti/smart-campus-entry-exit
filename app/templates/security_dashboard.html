@@ -1,0 +1,269 @@
+{% extends "base.html" %}
+
+{% block title %}Security Gate Console — QR Verification & Movement Control{% endblock %}
+{% block page_title %}Main Campus Security Gate Checkpoint{% endblock %}
+
+{% block extra_head %}
+<!-- Lightweight HTML5-QRCode Library via CDN -->
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+{% endblock %}
+
+{% block content %}
+<!-- Top Gate Control Ribbon -->
+<div class="gate-top-bar">
+  <div style="display: flex; align-items: center; gap: 0.85rem; flex-wrap: wrap;">
+    <div style="font-size: 1.15rem; font-weight: 800; color: var(--text-main);">Main Security Gate Console</div>
+    <div id="gate-status-pill" class="gate-status-pill gate-status-online">
+      <span>●</span> <span>ONLINE (Central DB Connected)</span>
+    </div>
+  </div>
+
+  <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+    <span class="badge badge-used" id="pending-sync-badge">0 Pending Sync</span>
+    <button class="btn btn-secondary btn-sm" id="btn-sync-now" onclick="OfflineSyncManager.syncPendingQueue()" disabled>
+      🔄 Sync Offline Queue
+    </button>
+    <button class="btn btn-secondary btn-sm" id="toggle-offline-btn" onclick="OfflineSyncManager.toggleOfflineMode()">
+      Simulate Offline
+    </button>
+    <button class="btn btn-danger btn-sm" onclick="openModal('modal-emergency-exit')">
+      🚨 Emergency Offline Exit
+    </button>
+  </div>
+</div>
+
+<div class="grid-2">
+
+  <!-- Left Side: Dual Scanner Console (Camera + Manual Barcode) -->
+  <div>
+    <div class="card" style="margin-bottom: 1.25rem;">
+      <div class="card-header">
+        <h3 class="card-title"><span>📷</span> <span>Digital QR Camera Scanner</span></h3>
+        <span style="font-size: 0.75rem; color: var(--text-muted);">Position student QR code within guide</span>
+      </div>
+
+      <div class="scanner-viewport-box">
+        <div id="reader"></div>
+        <div class="scanner-overlay-guide"></div>
+      </div>
+
+      <!-- Manual Scanner / Keystroke Input -->
+      <div style="margin-top: 1.25rem;">
+        <label class="form-label" for="manual-scan-input">
+          Hardware 2D Barcode Scanner Input or Student Roll Number:
+        </label>
+        <div style="display: flex; gap: 0.5rem;">
+          <input type="text" id="manual-scan-input" class="form-control"
+            placeholder="Scan barcode or enter Roll Number (e.g. 22A91A0501)..." autofocus>
+          <button type="button" class="btn btn-primary"
+            onclick="performStudentLookup(document.getElementById('manual-scan-input').value)">
+            Verify
+          </button>
+        </div>
+
+        <!-- Demonstration Scanner Buttons -->
+        <div style="margin-top: 0.85rem; display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap;">
+          <span style="font-size: 0.72rem; color: var(--text-muted); font-weight: 700;">Demo Scanner Keystrokes:</span>
+          <button type="button" class="pill-btn" onclick="quickLookup('22A91A0501')">Aarav (22A91A0501 - Has Approved
+            Pass)</button>
+          <button type="button" class="pill-btn" onclick="quickLookup('22A91A0542')">Ananya (22A91A0542 - No
+            Pass)</button>
+          <button type="button" class="pill-btn" onclick="quickLookup('22A91A1208')">Rohan (22A91A1208 - IT)</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Active Local Sync Cache Info -->
+    <div class="card">
+      <div
+        style="display: flex; justify-content: space-between; align-items: center; font-size: 0.82rem; color: var(--text-secondary);">
+        <span>Synchronized Offline Exit Passes: <strong>{{ active_auth_count }}</strong></span>
+        <button class="btn btn-secondary btn-sm" onclick="OfflineSyncManager.refreshGateCache()">Refresh Cache</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right Side: Dynamic Student Identity Card & Gate Actions -->
+  <div>
+    <div id="student-verification-container">
+      <div class="card"
+        style="min-height: 380px; display: flex; align-items: center; justify-content: center; text-align: center; color: var(--text-muted);">
+        <div>
+          <div style="font-size: 3rem; margin-bottom: 0.75rem; opacity: 0.5;">🪪</div>
+          <h3 style="font-size: 1.15rem; color: var(--text-main); margin-bottom: 0.35rem;">Gate Verification Standby
+          </h3>
+          <p style="font-size: 0.85rem; max-width: 320px; margin: 0 auto;">
+            Scan a student's digital QR code using the camera scanner or enter their Roll Number to verify identity and
+            leave authorization.
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Recent Gate Activity Feed -->
+    <div class="card" style="margin-top: 1.25rem;">
+      <div class="card-header">
+        <h3 class="card-title"><span>⏱️</span> <span>Today's Gate Movement Activity</span></h3>
+        <span style="font-size: 0.75rem; color: var(--text-muted);">Real-time Checkpoint Stream</span>
+      </div>
+
+      <div class="table-wrapper" style="max-height: 240px; overflow-y: auto;">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Student</th>
+              <th>Movement</th>
+              <th>Source</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for m in recent_movements %}
+            <tr>
+              <td style="font-family: monospace; font-size: 0.78rem;">{{ m.timestamp | format_datetime("%I:%M:%S %p") }}
+              </td>
+              <td><strong>{{ m.student.user.full_name }}</strong> ({{ m.student.roll_number }})</td>
+              <td>
+                {% if m.movement_type.value == 'ENTRY' or m.movement_type.value == 'RE_ENTRY' %}
+                <span class="badge badge-inside">⬇ {{ m.movement_type.value }}</span>
+                {% else %}
+                <span class="badge badge-outside">⬆ EXIT</span>
+                {% endif %}
+              </td>
+              <td style="font-size: 0.75rem; color: var(--text-muted);">
+                {% if m.is_emergency %}
+                <span class="badge badge-emergency">EMERGENCY</span>
+                {% else %}
+                {{ m.record_source.value }}
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- Modal: Emergency Offline Exit -->
+<div class="modal-overlay" id="modal-emergency-exit">
+  <div class="modal-container" style="border-top: 4px solid #dc2626;">
+    <div class="modal-header">
+      <h3 class="modal-title" style="color: #dc2626;">🚨 Emergency Gate Exit Procedure</h3>
+      <button class="modal-close" onclick="closeModal('modal-emergency-exit')">✕</button>
+    </div>
+
+    <div
+      style="background-color: var(--status-emergency-bg); color: var(--status-emergency-text); border: 1px solid var(--status-emergency-border); border-radius: 8px; padding: 0.85rem; font-size: 0.82rem; margin-bottom: 1.25rem;">
+      <strong>Security Notice:</strong> This authorized procedure processes an immediate exit for acute medical
+      emergencies, ambulance transport, or grave crisis without delaying for departmental approvals. An immediate
+      notification will be logged to the HOD and College Administrator.
+    </div>
+
+    <form id="form-emergency-exit" onsubmit="submitEmergencyExitForm(event)">
+      <div class="form-group">
+        <label class="form-label">Student Roll Number</label>
+        <input type="text" name="roll_number" id="emergency-exit-roll" class="form-control"
+          placeholder="e.g. 22A91A0501" required>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Emergency Category</label>
+        <select name="emergency_reason" class="form-control" required>
+          <option value="Acute Medical Illness / Hospital Transport">Acute Medical Illness / Hospital Transport</option>
+          <option value="Physical Injury / Campus First Aid Escalation">Physical Injury / Campus First Aid Escalation
+          </option>
+          <option value="Urgent Family Emergency (Verified by Security)">Urgent Family Emergency (Verified by Security)
+          </option>
+          <option value="Other Critical Emergency">Other Critical Emergency</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Security Guard Observations & Notes</label>
+        <textarea name="supervisor_note" class="form-control"
+          placeholder="Record circumstances, accompanying person, vehicle number, etc..." required rows="3"></textarea>
+      </div>
+
+      <div style="display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.25rem;">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-emergency-exit')">Cancel</button>
+        <button type="submit" class="btn btn-danger" id="btn-submit-emergency-exit">Record Emergency Exit</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="/static/js/offline_sync.js"></script>
+<script src="/static/js/scanner.js"></script>
+<script>
+  function quickLookup(roll) {
+    document.getElementById("manual-scan-input").value = roll;
+    performStudentLookup(roll);
+  }
+
+  async function submitEmergencyExitForm(e) {
+    e.preventDefault();
+    const form = document.getElementById("form-emergency-exit");
+    const btn = document.getElementById("btn-submit-emergency-exit");
+    btn.disabled = true;
+    btn.innerText = "Recording Emergency Exit...";
+
+    const roll = document.getElementById("emergency-exit-roll").value.trim().toUpperCase();
+    const reason = form.querySelector("[name='emergency_reason']").value.trim();
+
+    if (!roll || !reason) {
+      showToast("Student roll number and emergency reason are required.", "error");
+      btn.disabled = false;
+      btn.innerText = "Record Emergency Exit";
+      return;
+    }
+
+    // Check if offline
+    if (OfflineSyncManager && OfflineSyncManager.isOffline()) {
+      const offlineRecord = {
+        local_id: "EMG-" + Date.now(),
+        student_id: 0,
+        roll_number: roll,
+        movement_type: "EXIT",
+        auth_code: null,
+        timestamp: new Date().toISOString(),
+        gate_name: "Main Campus Gate",
+        is_emergency: true,
+        emergency_reason: reason
+      };
+      OfflineSyncManager.queueOfflineMovement(offlineRecord);
+      closeModal("modal-emergency-exit");
+      btn.disabled = false;
+      btn.innerText = "Record Emergency Exit";
+      return;
+    }
+
+    const formData = new FormData(form);
+    try {
+      const res = await fetch("/gate/api/emergency-offline-exit", {
+        method: "POST",
+        body: formData
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        showToast(data.message, "success");
+        closeModal("modal-emergency-exit");
+        setTimeout(() => window.location.reload(), 1500);
+      } else {
+        showToast(data.message || "Failed to record emergency exit.", "error");
+        btn.disabled = false;
+        btn.innerText = "Record Emergency Exit";
+      }
+    } catch (err) {
+      console.error(err);
+      showToast("Network error submitting emergency exit.", "error");
+      btn.disabled = false;
+      btn.innerText = "Record Emergency Exit";
+    }
+  }
+</script>
+{% endblock %}
