@@ -703,7 +703,7 @@
       <div id="department-field">
         <div class="form-group">
           <label class="form-label">Department</label>
-          <select name="department_id" id="new-user-department" class="form-control">
+          <select name="department_id" id="new-user-department" class="form-control" required>
             <option value="">Select Department</option>
             {% for d in departments %}
             <option value="{{ d.id }}">{{ d.code }} - {{ d.name }}</option>
@@ -717,7 +717,7 @@
         <div class="form-row">
           <div class="form-group">
             <label class="form-label">Roll Number</label>
-            <input type="text" name="roll_number" class="form-control" placeholder="e.g. 23A91A0503">
+            <input type="text" name="roll_number" id="new-user-roll-number" class="form-control" placeholder="e.g. 23A91A0503" required>
           </div>
         </div>
 
@@ -856,9 +856,18 @@
   }
 
   function onRoleChanged(role) {
+    const isStudent = role === "STUDENT";
     const studentFields = document.getElementById("student-specific-fields");
+    const deptSelect = document.getElementById("new-user-department");
+    const rollInput = document.getElementById("new-user-roll-number");
     if (studentFields) {
-      studentFields.style.display = (role === "STUDENT") ? "block" : "none";
+      studentFields.style.display = isStudent ? "block" : "none";
+    }
+    if (deptSelect) {
+      deptSelect.required = isStudent;
+    }
+    if (rollInput) {
+      rollInput.required = isStudent;
     }
   }
 
@@ -961,6 +970,19 @@
     e.preventDefault();
     const form = document.getElementById("form-add-user");
     const fd = new FormData(form);
+    const role = (fd.get("role") || "").toString().trim().toUpperCase();
+    const roll = (fd.get("roll_number") || "").toString().trim();
+    const deptId = (fd.get("department_id") || "").toString().trim();
+    if (role === "STUDENT") {
+      if (!deptId) {
+        showToast("Please select a department for student accounts.", "error");
+        return;
+      }
+      if (!roll) {
+        showToast("Roll number is required for student accounts.", "error");
+        return;
+      }
+    }
     const btn = document.getElementById("btn-submit-new-user");
     btn.disabled = true;
 
@@ -972,7 +994,13 @@
         closeModal("modal-add-user");
         setTimeout(() => window.location.reload(), 1200);
       } else {
-        showToast(data.message || "Failed to create user.", "error");
+        let errMsg = data && data.message ? data.message : "";
+        if (!errMsg && data && data.detail) {
+          errMsg = Array.isArray(data.detail)
+            ? data.detail.map(item => item.msg || String(item)).join("; ")
+            : String(data.detail);
+        }
+        showToast(errMsg || "Failed to create user.", "error");
         btn.disabled = false;
       }
     } catch (err) {

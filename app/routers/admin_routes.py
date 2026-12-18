@@ -329,7 +329,7 @@ def create_user(
     role: str = Form(...),
     phone: Optional[str] = Form(None),
     roll_number: Optional[str] = Form(None),
-    department_id: Optional[int] = Form(None),
+    department_id: Optional[str] = Form(None),
     class_id: Optional[int] = Form(None),
     parent_name: Optional[str] = Form("Parent"),
     parent_phone: Optional[str] = Form("+91 9999999999"),
@@ -343,6 +343,13 @@ def create_user(
     clean_roll = roll_number.strip().upper() if roll_number and roll_number.strip() else None
     clean_parent_name = (parent_name or "Parent").strip() or "Parent"
     clean_parent_phone = (parent_phone or "+91 9999999999").strip() or "+91 9999999999"
+
+    parsed_department_id: Optional[int] = None
+    if department_id is not None and str(department_id).strip() != "":
+        try:
+            parsed_department_id = int(str(department_id).strip())
+        except ValueError:
+            return JSONResponse(status_code=400, content={"success": False, "message": "Invalid department selection."})
 
     if not clean_username or len(clean_username) > 50:
         return JSONResponse(status_code=400, content={"success": False, "message": "Username is required and must not exceed 50 characters."})
@@ -364,7 +371,13 @@ def create_user(
     if existing:
         return JSONResponse(status_code=400, content={"success": False, "message": "Username or Email already exists."})
 
-    if user_role == UserRole.STUDENT and clean_roll and department_id is not None:
+    if user_role == UserRole.STUDENT:
+        if not clean_roll:
+            return JSONResponse(status_code=400, content={"success": False, "message": "Roll number is required for student accounts."})
+        if parsed_department_id is None:
+            return JSONResponse(status_code=400, content={"success": False, "message": "Department is required for student accounts."})
+
+    if user_role == UserRole.STUDENT:
         if len(clean_roll) > 30:
             return JSONResponse(status_code=400, content={"success": False, "message": "Roll number must not exceed 30 characters."})
         if len(clean_parent_name) > 100:
@@ -373,7 +386,7 @@ def create_user(
             return JSONResponse(status_code=400, content={"success": False, "message": "Parent phone must not exceed 20 characters."})
         if db.query(StudentProfile).filter(StudentProfile.roll_number == clean_roll).first():
             return JSONResponse(status_code=400, content={"success": False, "message": f"Roll number '{clean_roll}' already exists."})
-        dept = db.query(Department).filter(Department.id == department_id).first()
+        dept = db.query(Department).filter(Department.id == parsed_department_id).first()
         if not dept:
             return JSONResponse(status_code=404, content={"success": False, "message": "Department not found."})
         if class_id is not None:
@@ -382,8 +395,8 @@ def create_user(
                 return JSONResponse(status_code=404, content={"success": False, "message": "Class not found."})
             if college_class.department_id != dept.id:
                 return JSONResponse(status_code=400, content={"success": False, "message": "Selected class does not belong to the specified department."})
-    elif user_role in [UserRole.FACULTY, UserRole.HOD] and department_id is not None:
-        dept = db.query(Department).filter(Department.id == department_id).first()
+    elif user_role in [UserRole.FACULTY, UserRole.HOD] and parsed_department_id is not None:
+        dept = db.query(Department).filter(Department.id == parsed_department_id).first()
         if not dept:
             return JSONResponse(status_code=404, content={"success": False, "message": "Department not found."})
 
@@ -400,14 +413,13 @@ def create_user(
     db.commit()
     db.refresh(new_user)
 
-    if user_role == UserRole.STUDENT and clean_roll and department_id is not None:
+    if user_role == UserRole.STUDENT:
         qr_token = generate_secure_qr_token(clean_roll)
-        generate_qr_code_image(qr_token, f"{clean_roll}_qr.png")
 
         profile = StudentProfile(
             user_id=new_user.id,
             roll_number=clean_roll,
-            department_id=department_id,
+            department_id=parsed_department_id,
             class_id=class_id if class_id else None,
             year_of_study="3rd Year",
             qr_token=qr_token,
@@ -417,12 +429,13 @@ def create_user(
         )
         db.add(profile)
         db.commit()
+        generate_qr_code_image(qr_token, f"{clean_roll}_qr.png")
 
-    elif user_role in [UserRole.FACULTY, UserRole.HOD] and department_id is not None:
+    elif user_role in [UserRole.FACULTY, UserRole.HOD] and parsed_department_id is not None:
         fac = FacultyProfile(
             user_id=new_user.id,
             employee_id=f"EMP-{new_user.id:03d}",
-            department_id=department_id,
+            department_id=parsed_department_id,
             designation="Faculty Member" if user_role == UserRole.FACULTY else "Head of Department"
         )
         db.add(fac)

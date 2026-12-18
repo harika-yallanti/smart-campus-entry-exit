@@ -61,6 +61,7 @@
           </button>
         </div>
 
+        {% if show_demo_scanner %}
         <!-- Demonstration Scanner Buttons -->
         <div style="margin-top: 0.85rem; display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap;">
           <span style="font-size: 0.72rem; color: var(--text-muted); font-weight: 700;">Demo Scanner Keystrokes:</span>
@@ -70,6 +71,7 @@
             Pass)</button>
           <button type="button" class="pill-btn" onclick="quickLookup('22A91A1208')">Rohan (22A91A1208 - IT)</button>
         </div>
+        {% endif %}
       </div>
     </div>
 

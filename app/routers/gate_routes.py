@@ -13,6 +13,7 @@ from app.models import (
     CampusStatus, Notification
 )
 from app.auth import require_roles, log_audit, create_notification
+import app.config as config
 from app.schemas import OfflineSyncBatchRequest
 from app.templates_env import templates
 from app.timezone_utils import format_authorization_datetime, format_ist_datetime
@@ -43,6 +44,7 @@ def security_dashboard(
         "user": user,
         "recent_movements": recent_movements,
         "active_auth_count": len(active_authorizations),
+        "show_demo_scanner": (config.APP_ENV or "").strip().lower() != "production",
     })
 
 
