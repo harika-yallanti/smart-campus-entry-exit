@@ -42,7 +42,7 @@ def admin_dashboard(
     headcount_discrepancies = db.query(AttendanceHeadcount).filter(AttendanceHeadcount.flagged_for_verification == True).count()
 
     # Lists
-    departments = db.query(Department).all()
+    departments = db.query(Department).order_by(Department.id.asc()).all()
     classes = db.query(CollegeClass).all()
     users_list = db.query(User).order_by(User.created_at.desc(), User.id.desc()).all()
     students_list = db.query(StudentProfile).all()

@@ -1,5 +1,6 @@
 import os
 from datetime import datetime, timedelta
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.models import (
     User, UserRole, Department, CollegeClass, StudentProfile, FacultyProfile,
@@ -29,8 +30,35 @@ def ensure_default_configs(db: Session):
         db.commit()
 
 
+DEFAULT_DEPARTMENTS = (
+    ("CSE", "Computer Science and Engineering", "Department of Computer Science and Engineering"),
+    ("IT", "Information Technology", "Department of Information Technology"),
+    ("ECE", "Electronics and Communication Engineering", "Department of Electronics and Communication Engineering"),
+    ("EEE", "Electrical and Electronics Engineering", "Department of Electrical and Electronics Engineering"),
+)
+
+
+def ensure_default_departments(db: Session):
+    existing_codes = {
+        code.strip().upper()
+        for (code,) in db.query(Department.code).all()
+        if code and code.strip()
+    }
+    for code, name, description in DEFAULT_DEPARTMENTS:
+        if code.upper() in existing_codes:
+            continue
+        db.add(Department(code=code, name=name, description=description))
+        try:
+            db.commit()
+            existing_codes.add(code.upper())
+        except IntegrityError:
+            db.rollback()
+            existing_codes.add(code.upper())
+
+
 def bootstrap_production_admin(db: Session):
     ensure_default_configs(db)
+    ensure_default_departments(db)
     if db.query(User).first():
         return
 
@@ -158,6 +186,7 @@ def seed_database(db: Session):
     db.commit()
     db.refresh(dept_cse)
     db.refresh(dept_it)
+    ensure_default_departments(db)
 
     # 4. Classes
     class_3a = CollegeClass(department_id=dept_cse.id, name="CSE-3A", year_level="3rd Year", section="A", total_enrolled=60)
